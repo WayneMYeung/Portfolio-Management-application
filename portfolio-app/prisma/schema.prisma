@@ -30,6 +30,7 @@ model Portfolio {
   ownerName    String
   baseCurrency String   @default("USD") // USD, HKD, TWD, CNY
   description  String?
+  alertConfig  String?  // Optional JSON overrides: { concentrationPct, driftPct, drawdownPct, maturityDays }
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -73,6 +74,8 @@ model Holding {
   strategyBucketId String?  // Optional manual override for Strategy Lab leaf assignment
   maturityDate     DateTime? // Optional maturity date for TIME_DEPOSIT / STRUCTURED products
   expectedApr      Float?   // Optional expected annual yield / coupon (%)
+  targetBuyPrice   Float?   // Optional buy-target price alert (in holding currency)
+  targetSellPrice  Float?   // Optional sell-target price alert (in holding currency)
   isActive         Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

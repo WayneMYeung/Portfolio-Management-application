@@ -7,15 +7,17 @@
 
 ## ✨ Features
 
-- **Multi-Portfolio System** — Separate portfolios per family member
-- **Asset Types** — Stocks, ETFs, Cash, Crypto, Structured Products, Time Deposits
-- **Live Market Data** — Yahoo Finance integration (free, no API key)
-- **Multi-Currency** — USD, HKD, TWD, CNY + auto FX conversion
-- **Analytics Dashboard** — Allocation charts, currency exposure, concentration risk
+- **Multi-Portfolio & Consolidated Household View** — Separate portfolios per family member plus an "All Portfolios" net-worth rollup
+- **Asset Types & Income Metadata** — Stocks, ETFs, Cash, Crypto, Structured Products, Time Deposits (with optional APR & maturity dates)
+- **Transaction-Led Accounting & Tax Reports** — Weighted-average cost basis, `BUY`/`SELL`/`DIVIDEND` ledger, realized P&L, and tax-year CSV exports
+- **Live Market Data & Benchmarks** — Yahoo Finance integration (free, no API key) + `1M`–`ALL` performance charts with `SPY`/`QQQ`/`VT`/`2800.HK` overlays
+- **Strategy Lab** — Built-in presets + custom Strategy Builder, explicit holding-bucket overrides, drift charts, and one-click rebalance trade logging
+- **CSV Import & Export** — Import holdings snapshots or full transaction ledgers with preview; export holdings, ledgers, and tax reports
+- **Alerts & Webhooks** — Custom per-portfolio thresholds, holding buy/sell price targets, TopBar alert bell, and optional cron webhook delivery
+- **Multi-Currency** — USD, HKD, TWD, CNY, EUR, GBP, JPY, SGD + auto FX conversion
 - **AI Insights** — Pluggable AI analysis (mock/OpenAI/Anthropic)
-- **PWA** — Installable on iOS and Android
-- **Dark/Light Mode** — System-aware theming
-- **Docker Ready** — One-command deployment on NAS
+- **PWA & Dark/Light Mode** — Installable on iOS/Android with high-contrast dark/light theming
+- **Docker Ready & Admin Backups** — One-command NAS deployment, in-app SQLite backup download, and automated backup rotation script
 
 ---
 
@@ -323,11 +325,14 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 ### Database Backup
 ```bash
-# Simple SQLite backup
-cp /volume1/docker/portfolio-manager/data/portfolio.db \
-   /volume1/backups/portfolio-$(date +%Y%m%d).db
+# Option A: One-click download in-app (Admin only)
+# Settings -> Data & Market Prices -> Download .db (GET /api/admin/backup)
 
-# Automate with NAS Task Scheduler
+# Option B: Automated NAS backup with 30-day rotation
+DB_PATH=/volume1/docker/portfolio-manager/data/portfolio.db \
+BACKUP_DIR=/volume1/backups/wealthapp \
+RETENTION_DAYS=30 \
+./scripts/backup-db.sh
 ```
 
 ### Migrating to PostgreSQL

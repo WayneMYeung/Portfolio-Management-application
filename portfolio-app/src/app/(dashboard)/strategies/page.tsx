@@ -1,10 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { InvestmentStrategy, DriftReport, Portfolio } from '@/types'
+import { InvestmentStrategy, DriftReport, Portfolio, TradeOrder } from '@/types'
 import { Target, RefreshCw, AlertCircle, Plus, CheckCircle2 } from 'lucide-react'
 import StrategyCard from '@/components/strategy/StrategyCard'
 import StrategyEditorModal from '@/components/strategy/StrategyEditorModal'
+import RebalanceTradeModal from '@/components/strategy/RebalanceTradeModal'
 import DriftChart from '@/components/strategy/DriftChart'
 import TradeOrdersTable from '@/components/strategy/TradeOrdersTable'
 import PortfolioSelector from '@/components/PortfolioSelector'
@@ -31,6 +32,7 @@ export default function StrategiesPage() {
     mode: 'create' | 'edit' | 'clone'
     strategy: InvestmentStrategy | null
   }>({ open: false, mode: 'create', strategy: null })
+  const [tradeOrderToLog, setTradeOrderToLog] = useState<TradeOrder | null>(null)
 
   useEffect(() => {
     fetch('/api/portfolios')
@@ -293,6 +295,7 @@ export default function StrategiesPage() {
                   <TradeOrdersTable
                     orders={driftReport.tradeOrders}
                     currency={selectedPortfolio?.baseCurrency || 'USD'}
+                    onLogTrade={setTradeOrderToLog}
                   />
                 ) : (
                   <div className="p-8 text-center text-slate-400">Waiting for strategy selection...</div>
@@ -361,6 +364,19 @@ export default function StrategiesPage() {
           onSaved={saved => {
             showStatus(`Saved strategy "${saved.name}".`)
             loadStrategies(selectedPortfolioId, saved.id)
+          }}
+        />
+      )}
+
+      {tradeOrderToLog && (
+        <RebalanceTradeModal
+          order={tradeOrderToLog}
+          baseCurrency={selectedPortfolio?.baseCurrency || 'USD'}
+          onClose={() => setTradeOrderToLog(null)}
+          onExecuted={msg => {
+            showStatus(msg)
+            window.dispatchEvent(new CustomEvent('wealthapp:prices-refreshed'))
+            evaluateSelected()
           }}
         />
       )}

@@ -49,6 +49,7 @@ export async function GET() {
         portfolioName: p.name,
         analytics,
         activeStrategy,
+        alertConfig: p.alertConfig,
       })
     )
   }

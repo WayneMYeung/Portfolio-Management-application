@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { X, Save } from 'lucide-react'
 import { CURRENCIES } from '@/lib/utils'
+import { parseAlertThresholds } from '@/lib/alerts'
 import type { Portfolio, Currency } from '@/types'
 
 interface Props {
@@ -12,12 +13,14 @@ interface Props {
 }
 
 export default function PortfolioModal({ portfolio, onClose, onSaved }: Props) {
+  const initialThresholds = parseAlertThresholds(portfolio?.alertConfig)
   const [form, setForm] = useState({
     name: portfolio?.name ?? '',
     ownerName: portfolio?.ownerName ?? '',
     baseCurrency: portfolio?.baseCurrency ?? 'USD',
     description: portfolio?.description ?? '',
   })
+  const [thresholds, setThresholds] = useState(initialThresholds)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -32,7 +35,10 @@ export default function PortfolioModal({ portfolio, onClose, onSaved }: Props) {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          alertConfig: JSON.stringify(thresholds),
+        }),
       })
       if (!res.ok) {
         const data = await res.json()
@@ -93,11 +99,71 @@ export default function PortfolioModal({ portfolio, onClose, onSaved }: Props) {
             <label className="label">Description</label>
             <textarea
               className="input resize-none"
-              rows={3}
+              rows={2}
               placeholder="Optional notes about this portfolio..."
               value={form.description}
               onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
             />
+          </div>
+
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Alert Thresholds
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="label text-[11px]">Max Concentration (%)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  className="input text-sm"
+                  value={thresholds.concentrationPct}
+                  onChange={e =>
+                    setThresholds(t => ({ ...t, concentrationPct: parseFloat(e.target.value) || 30 }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="label text-[11px]">Strategy Drift (%)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  className="input text-sm"
+                  value={thresholds.driftPct}
+                  onChange={e =>
+                    setThresholds(t => ({ ...t, driftPct: parseFloat(e.target.value) || 5 }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="label text-[11px]">Drawdown Alert (%)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  className="input text-sm"
+                  value={thresholds.drawdownPct}
+                  onChange={e =>
+                    setThresholds(t => ({ ...t, drawdownPct: parseFloat(e.target.value) || 20 }))
+                  }
+                />
+              </div>
+              <div>
+                <label className="label text-[11px]">Maturity Window (days)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  className="input text-sm"
+                  value={thresholds.maturityDays}
+                  onChange={e =>
+                    setThresholds(t => ({ ...t, maturityDays: parseInt(e.target.value, 10) || 30 }))
+                  }
+                />
+              </div>
+            </div>
           </div>
 
           {error && (

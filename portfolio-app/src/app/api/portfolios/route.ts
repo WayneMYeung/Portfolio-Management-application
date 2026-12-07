@@ -10,6 +10,7 @@ const CreatePortfolioSchema = z.object({
   ownerName: z.string().min(1).max(100),
   baseCurrency: z.string().length(3),
   description: z.string().max(500).optional(),
+  alertConfig: z.string().max(500).nullable().optional(),
 })
 
 export async function GET(req: NextRequest) {

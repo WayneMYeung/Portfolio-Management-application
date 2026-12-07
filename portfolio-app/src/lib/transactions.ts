@@ -113,3 +113,91 @@ export function computeHoldingPositionFromTransactions(
     totalDividends,
   }
 }
+
+export interface TaxYearMetrics {
+  year: number
+  realizedGainLoss: number
+  dividends: number
+  sellProceeds: number
+  sellCostBasis: number
+  sellCount: number
+  dividendCount: number
+}
+
+/**
+ * Replays transactions chronologically and attributes realized P&L from SELLs
+ * and net DIVIDEND income to each calendar year.
+ */
+export function computeTaxYearBreakdown(
+  transactions: TransactionRecord[],
+  fallbackPurchasePrice = 0
+): TaxYearMetrics[] {
+  const sorted = [...transactions].sort((a, b) => {
+    const da = new Date(a.date).getTime()
+    const db = new Date(b.date).getTime()
+    if (da !== db) return da - db
+    const ca = a.createdAt ? new Date(a.createdAt).getTime() : 0
+    const cb = b.createdAt ? new Date(b.createdAt).getTime() : 0
+    return ca - cb
+  })
+
+  const byYear = new Map<number, TaxYearMetrics>()
+  const ensureYear = (year: number): TaxYearMetrics => {
+    let entry = byYear.get(year)
+    if (!entry) {
+      entry = {
+        year,
+        realizedGainLoss: 0,
+        dividends: 0,
+        sellProceeds: 0,
+        sellCostBasis: 0,
+        sellCount: 0,
+        dividendCount: 0,
+      }
+      byYear.set(year, entry)
+    }
+    return entry
+  }
+
+  let quantity = 0
+  let totalCost = 0
+  let lastKnownAvgCost = fallbackPurchasePrice
+
+  for (const tx of sorted) {
+    const qty = tx.quantity ?? 0
+    const price = tx.price ?? 0
+    const fees = tx.fees ?? 0
+    const year = new Date(tx.date).getUTCFullYear()
+
+    if (tx.type === 'BUY') {
+      totalCost += qty * price + fees
+      quantity += qty
+      if (quantity > EPSILON) lastKnownAvgCost = totalCost / quantity
+    } else if (tx.type === 'SELL') {
+      const avgCost = quantity > EPSILON ? totalCost / quantity : lastKnownAvgCost
+      const costRemoved = qty * avgCost
+      const proceeds = qty * price - fees
+
+      const bucket = ensureYear(year)
+      bucket.sellProceeds += proceeds
+      bucket.sellCostBasis += costRemoved
+      bucket.realizedGainLoss += proceeds - costRemoved
+      bucket.sellCount += 1
+
+      quantity = Math.max(0, quantity - qty)
+      totalCost = Math.max(0, totalCost - costRemoved)
+      if (quantity <= EPSILON) {
+        quantity = 0
+        totalCost = 0
+      } else {
+        lastKnownAvgCost = totalCost / quantity
+      }
+    } else if (tx.type === 'DIVIDEND') {
+      const bucket = ensureYear(year)
+      bucket.dividends += getTransactionTotal({ type: 'DIVIDEND', quantity: qty, price, fees })
+      bucket.dividendCount += 1
+    }
+  }
+
+  return Array.from(byYear.values()).sort((a, b) => b.year - a.year)
+}

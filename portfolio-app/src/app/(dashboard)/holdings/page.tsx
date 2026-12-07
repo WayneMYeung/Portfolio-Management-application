@@ -1,6 +1,6 @@
 'use client'
 // src/app/(dashboard)/holdings/page.tsx
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { Plus, Search, Edit2, Trash2, RefreshCw, Upload, Download, List } from 'lucide-react'
 import { formatCurrency, formatPct, getGainLossColor, getAssetTypeLabel, ASSET_TYPES } from '@/lib/utils'
 import type { Holding, Portfolio } from '@/types'
@@ -29,16 +29,16 @@ function HoldingsContent() {
     fetch('/api/portfolios').then(r => r.json()).then(({ data }) => setPortfolios(data ?? []))
   }, [])
 
-  const loadHoldings = () => {
+  const loadHoldings = useCallback(() => {
     const params = filterPortfolio ? `?portfolioId=${filterPortfolio}` : ''
     setLoading(true)
     fetch(`/api/holdings${params}`)
       .then(r => r.json())
       .then(({ data }) => setHoldings(data ?? []))
       .finally(() => setLoading(false))
-  }
+  }, [filterPortfolio])
 
-  useEffect(() => { loadHoldings() }, [filterPortfolio])
+  useEffect(() => { loadHoldings() }, [loadHoldings])
 
   const handleDelete = async (id: string) => {
     if (!confirm('Remove this holding?')) return

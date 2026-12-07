@@ -11,12 +11,20 @@ export type AssetType =
   | 'STRUCTURED'
   | 'TIME_DEPOSIT'
 
+export interface AlertThresholds {
+  concentrationPct: number
+  driftPct: number
+  drawdownPct: number
+  maturityDays: number
+}
+
 export interface Portfolio {
   id: string
   name: string
   ownerName: string
   baseCurrency: Currency
   description?: string | null
+  alertConfig?: string | null
   createdAt: string
   updatedAt: string
   holdings: Holding[]
@@ -48,6 +56,8 @@ export interface Holding {
   strategyBucketId?: string | null
   maturityDate?: string | null
   expectedApr?: number | null
+  targetBuyPrice?: number | null
+  targetSellPrice?: number | null
   isActive: boolean
   portfolioId: string
   createdAt: string
@@ -90,6 +100,15 @@ export interface PortfolioAnalytics {
   concentrationRisk: number   // top holding % of portfolio
   monthlyDividends?: { month: string; amount: number }[]
   projectedAnnualIncome?: number
+  taxYearSummary?: {
+    year: number
+    realizedGainLoss: number
+    dividends: number
+    sellProceeds: number
+    sellCostBasis: number
+    sellCount: number
+    dividendCount: number
+  }[]
 }
 
 export interface FxRates {

@@ -17,6 +17,8 @@ const UpdateHoldingSchema = z.object({
   manualPrice: z.number().positive().nullable().optional(),
   maturityDate: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
   expectedApr: z.number().min(0).max(1000).nullable().optional(),
+  targetBuyPrice: z.number().positive().nullable().optional(),
+  targetSellPrice: z.number().positive().nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
   strategyBucketId: z.string().max(100).nullable().optional(),
   isActive: z.boolean().optional(),

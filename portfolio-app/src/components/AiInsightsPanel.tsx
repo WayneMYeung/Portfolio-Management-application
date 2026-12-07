@@ -58,7 +58,7 @@ export default function AiInsightsPanel({ portfolioId, baseCurrency }: Props) {
         {!insights ? (
           <div className="flex flex-col items-center justify-center py-6 gap-4">
             <p className="text-sm text-slate-500 text-center max-w-xs">
-              Get AI-powered analysis of your portfolio's diversification, risk, and improvement suggestions.
+              Get AI-powered analysis of your portfolio&apos;s diversification, risk, and improvement suggestions.
             </p>
             <button onClick={generate} disabled={loading} className="btn-primary gap-2">
               {loading ? (

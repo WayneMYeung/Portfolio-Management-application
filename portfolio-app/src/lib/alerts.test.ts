@@ -53,4 +53,27 @@ describe('evaluatePortfolioAlerts', () => {
     expect(categories).toContain('drawdown')
     expect(categories).toContain('maturity')
   })
+
+  it('respects custom portfolio alertConfig and fires price_target alerts', () => {
+    const holdings = [
+      makeHolding({
+        id: 'h1',
+        assetName: 'NVIDIA',
+        ticker: 'NVDA',
+        quantity: 10,
+        purchasePrice: 100,
+        currentPrice: 150,
+        targetSellPrice: 145,
+      }),
+    ]
+    const analytics = computePortfolioAnalytics(holdings, { USD: 1 }, 'USD')
+    const alerts = evaluatePortfolioAlerts({
+      portfolioId: 'p1',
+      portfolioName: 'Growth',
+      analytics,
+      alertConfig: JSON.stringify({ concentrationPct: 100 }),
+    })
+    expect(alerts.some(a => a.category === 'concentration')).toBe(false)
+    expect(alerts.some(a => a.category === 'price_target')).toBe(true)
+  })
 })

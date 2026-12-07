@@ -17,6 +17,8 @@ const HoldingSchema = z.object({
   manualPrice: z.number().positive().nullable().optional(),
   maturityDate: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
   expectedApr: z.number().min(0).max(1000).nullable().optional(),
+  targetBuyPrice: z.number().positive().nullable().optional(),
+  targetSellPrice: z.number().positive().nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
 })
 
@@ -75,6 +77,8 @@ export async function POST(req: NextRequest) {
         manualPrice: parsed.data.manualPrice ?? null,
         maturityDate: parsed.data.maturityDate ? new Date(parsed.data.maturityDate) : null,
         expectedApr: parsed.data.expectedApr ?? null,
+        targetBuyPrice: parsed.data.targetBuyPrice ?? null,
+        targetSellPrice: parsed.data.targetSellPrice ?? null,
         notes: parsed.data.notes ?? null,
       },
     })

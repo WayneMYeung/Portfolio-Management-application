@@ -83,6 +83,7 @@ export async function POST(req: NextRequest) {
           portfolioName: p.name,
           analytics,
           activeStrategy,
+          alertConfig: p.alertConfig,
         })
       )
     }

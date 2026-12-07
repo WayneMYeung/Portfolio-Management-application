@@ -10,6 +10,7 @@ const UpdateSchema = z.object({
   ownerName: z.string().min(1).max(100).optional(),
   baseCurrency: z.string().length(3).optional(),
   description: z.string().max(500).nullable().optional(),
+  alertConfig: z.string().max(500).nullable().optional(),
 })
 
 async function getPortfolio(id: string, userId: string) {

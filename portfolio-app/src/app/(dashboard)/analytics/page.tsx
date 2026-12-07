@@ -1,7 +1,7 @@
 'use client'
 // src/app/(dashboard)/analytics/page.tsx
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, TrendingUp, PieChart, DollarSign } from 'lucide-react'
+import { AlertTriangle, TrendingUp, PieChart, DollarSign, Download } from 'lucide-react'
 import { formatCurrency, formatPct, getGainLossColor, CHART_COLORS, CURRENCIES } from '@/lib/utils'
 import type { Currency, Portfolio, PortfolioAnalytics } from '@/types'
 import AllocationChart from '@/components/charts/AllocationChart'
@@ -331,6 +331,71 @@ export default function AnalyticsPage() {
               </div>
             )
           })()}
+
+          {/* Tax-Year Realized P&L & Dividends Summary */}
+          <div className="card overflow-hidden">
+            <div className="card-header flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-slate-800 dark:text-slate-200">
+                  Tax-Year Summary ({currency})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Realized capital gains/losses (weighted-average cost) and dividend income by calendar year.
+                </p>
+              </div>
+              <a
+                href={`/api/holdings/export?type=tax-report&baseCurrency=${currency}${selectedId && selectedId !== 'all' ? `&portfolioId=${selectedId}` : ''}`}
+                className="btn-secondary text-xs py-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Export Tax CSV
+              </a>
+            </div>
+            {(analytics.taxYearSummary ?? []).length === 0 ? (
+              <div className="p-6 text-center text-sm text-slate-400">
+                No SELL or DIVIDEND transactions recorded yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th className="text-left">Tax Year</th>
+                      <th className="text-right">Sell Proceeds</th>
+                      <th className="text-right">Cost Basis</th>
+                      <th className="text-right">Realized P&L</th>
+                      <th className="text-right">Dividends</th>
+                      <th className="text-right">Taxable Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(analytics.taxYearSummary ?? []).map(row => {
+                      const total = row.realizedGainLoss + row.dividends
+                      return (
+                        <tr key={row.year}>
+                          <td className="font-bold text-slate-900 dark:text-white">{row.year}</td>
+                          <td className="text-right font-mono text-sm">
+                            {formatCurrency(row.sellProceeds, currency)}
+                          </td>
+                          <td className="text-right font-mono text-sm">
+                            {formatCurrency(row.sellCostBasis, currency)}
+                          </td>
+                          <td className={`text-right font-mono text-sm font-semibold ${getGainLossColor(row.realizedGainLoss)}`}>
+                            {formatCurrency(row.realizedGainLoss, currency)}
+                          </td>
+                          <td className="text-right font-mono text-sm text-blue-600 dark:text-blue-400">
+                            {formatCurrency(row.dividends, currency)}
+                          </td>
+                          <td className={`text-right font-mono text-sm font-bold ${getGainLossColor(total)}`}>
+                            {formatCurrency(total, currency)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
           {/* Detailed Holdings Table */}
           <div className="card overflow-hidden">

@@ -3,7 +3,11 @@
 
 import type { Holding, HoldingWithAnalytics, PortfolioAnalytics } from '@/types'
 import { convertCurrency } from './fx-rates'
-import { computeHoldingPositionFromTransactions, getTransactionTotal } from './transactions'
+import {
+  computeHoldingPositionFromTransactions,
+  computeTaxYearBreakdown,
+  getTransactionTotal,
+} from './transactions'
 
 /**
  * Compute full portfolio analytics given holdings, FX rates, and base currency.
@@ -219,6 +223,44 @@ export function computePortfolioAnalytics(
     .slice(-12)
     .map(([month, amount]) => ({ month, amount }))
 
+  // Tax-year realized P&L + dividends summary in base currency
+  const taxYearMap = new Map<
+    number,
+    {
+      year: number
+      realizedGainLoss: number
+      dividends: number
+      sellProceeds: number
+      sellCostBasis: number
+      sellCount: number
+      dividendCount: number
+    }
+  >()
+  for (const h of withAnalytics) {
+    const txs = h.transactions ?? []
+    if (txs.length === 0) continue
+    const perYear = computeTaxYearBreakdown(txs, h.purchasePrice)
+    for (const row of perYear) {
+      const existing = taxYearMap.get(row.year) ?? {
+        year: row.year,
+        realizedGainLoss: 0,
+        dividends: 0,
+        sellProceeds: 0,
+        sellCostBasis: 0,
+        sellCount: 0,
+        dividendCount: 0,
+      }
+      existing.realizedGainLoss += convertCurrency(row.realizedGainLoss, h.currency, baseCurrency, fxRates)
+      existing.dividends += convertCurrency(row.dividends, h.currency, baseCurrency, fxRates)
+      existing.sellProceeds += convertCurrency(row.sellProceeds, h.currency, baseCurrency, fxRates)
+      existing.sellCostBasis += convertCurrency(row.sellCostBasis, h.currency, baseCurrency, fxRates)
+      existing.sellCount += row.sellCount
+      existing.dividendCount += row.dividendCount
+      taxYearMap.set(row.year, existing)
+    }
+  }
+  const taxYearSummary = Array.from(taxYearMap.values()).sort((a, b) => b.year - a.year)
+
   return {
     totalValue,
     totalCost,
@@ -239,6 +281,7 @@ export function computePortfolioAnalytics(
     concentrationRisk,
     monthlyDividends,
     projectedAnnualIncome,
+    taxYearSummary,
   }
 }
 

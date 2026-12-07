@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   OversellError,
   computeHoldingPositionFromTransactions,
+  computeTaxYearBreakdown,
   getTransactionTotal,
 } from './transactions'
 
@@ -60,5 +61,19 @@ describe('getTransactionTotal', () => {
     expect(getTransactionTotal({ type: 'BUY', quantity: 2, price: 50, fees: 5 })).toBe(105)
     expect(getTransactionTotal({ type: 'SELL', quantity: 2, price: 50, fees: 5 })).toBe(95)
     expect(getTransactionTotal({ type: 'DIVIDEND', quantity: 0, price: 30, fees: 2 })).toBe(28)
+  })
+})
+
+describe('computeTaxYearBreakdown', () => {
+  it('groups realized gains and dividends by calendar year', () => {
+    const years = computeTaxYearBreakdown([
+      { type: 'BUY', quantity: 10, price: 100, fees: 0, date: '2025-01-15' },
+      { type: 'SELL', quantity: 4, price: 125, fees: 0, date: '2025-11-20' }, // +100
+      { type: 'DIVIDEND', quantity: 0, price: 15, fees: 0, date: '2025-12-01' },
+      { type: 'SELL', quantity: 6, price: 150, fees: 0, date: '2026-03-10' }, // +300
+    ])
+    expect(years).toHaveLength(2)
+    expect(years[0]).toMatchObject({ year: 2026, realizedGainLoss: 300, dividends: 0, sellCount: 1 })
+    expect(years[1]).toMatchObject({ year: 2025, realizedGainLoss: 100, dividends: 15, sellCount: 1, dividendCount: 1 })
   })
 })

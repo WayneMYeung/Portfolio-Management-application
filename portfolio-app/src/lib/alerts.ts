@@ -1,14 +1,48 @@
 // src/lib/alerts.ts
-// Evaluates actionable portfolio alerts (concentration, strategy drift, maturities, drawdowns)
+// Evaluates actionable portfolio alerts (concentration, strategy drift, maturities, drawdowns, price targets)
 
-import type { InvestmentStrategy, PortfolioAnalytics } from '@/types'
+import type { AlertThresholds, InvestmentStrategy, PortfolioAnalytics } from '@/types'
 import { StrategyEvaluator } from './strategy-evaluator'
+
+export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
+  concentrationPct: 30,
+  driftPct: 5,
+  drawdownPct: 20,
+  maturityDays: 30,
+}
+
+export function parseAlertThresholds(raw?: string | null): AlertThresholds {
+  if (!raw) return { ...DEFAULT_ALERT_THRESHOLDS }
+  try {
+    const parsed = JSON.parse(raw) as Partial<AlertThresholds>
+    return {
+      concentrationPct:
+        typeof parsed.concentrationPct === 'number' && parsed.concentrationPct > 0
+          ? parsed.concentrationPct
+          : DEFAULT_ALERT_THRESHOLDS.concentrationPct,
+      driftPct:
+        typeof parsed.driftPct === 'number' && parsed.driftPct > 0
+          ? parsed.driftPct
+          : DEFAULT_ALERT_THRESHOLDS.driftPct,
+      drawdownPct:
+        typeof parsed.drawdownPct === 'number' && parsed.drawdownPct > 0
+          ? parsed.drawdownPct
+          : DEFAULT_ALERT_THRESHOLDS.drawdownPct,
+      maturityDays:
+        typeof parsed.maturityDays === 'number' && parsed.maturityDays > 0
+          ? parsed.maturityDays
+          : DEFAULT_ALERT_THRESHOLDS.maturityDays,
+    }
+  } catch {
+    return { ...DEFAULT_ALERT_THRESHOLDS }
+  }
+}
 
 export interface PortfolioAlert {
   id: string
   portfolioId: string
   portfolioName: string
-  category: 'concentration' | 'drift' | 'maturity' | 'drawdown'
+  category: 'concentration' | 'drift' | 'maturity' | 'drawdown' | 'price_target'
   severity: 'info' | 'warning'
   title: string
   message: string
@@ -19,14 +53,16 @@ export function evaluatePortfolioAlerts(params: {
   portfolioName: string
   analytics: PortfolioAnalytics
   activeStrategy?: InvestmentStrategy | null
+  alertConfig?: string | null
   now?: Date
 }): PortfolioAlert[] {
   const { portfolioId, portfolioName, analytics, activeStrategy } = params
   const now = params.now ?? new Date()
+  const thresholds = parseAlertThresholds(params.alertConfig)
   const alerts: PortfolioAlert[] = []
 
-  // 1. Concentration risk (> 30%)
-  if (analytics.concentrationRisk > 30 && analytics.topHoldings[0]) {
+  // 1. Concentration risk
+  if (analytics.concentrationRisk > thresholds.concentrationPct && analytics.topHoldings[0]) {
     const top = analytics.topHoldings[0]
     alerts.push({
       id: `${portfolioId}:concentration:${top.id}`,
@@ -35,11 +71,11 @@ export function evaluatePortfolioAlerts(params: {
       category: 'concentration',
       severity: 'warning',
       title: `High concentration in ${top.ticker ?? top.assetName}`,
-      message: `${top.assetName} is ${analytics.concentrationRisk.toFixed(1)}% of ${portfolioName} (threshold: 30%).`,
+      message: `${top.assetName} is ${analytics.concentrationRisk.toFixed(1)}% of ${portfolioName} (threshold: ${thresholds.concentrationPct}%).`,
     })
   }
 
-  // 2. Active strategy drift (>= 5%)
+  // 2. Active strategy drift
   if (activeStrategy && analytics.totalValue > 0) {
     const driftReport = StrategyEvaluator.evaluate(
       analytics.holdings,
@@ -47,7 +83,7 @@ export function evaluatePortfolioAlerts(params: {
       analytics.totalValue
     )
     for (const item of driftReport.items) {
-      if (Math.abs(item.driftPct) >= 5) {
+      if (Math.abs(item.driftPct) >= thresholds.driftPct) {
         const direction = item.driftPct > 0 ? 'overweight' : 'underweight'
         alerts.push({
           id: `${portfolioId}:drift:${item.bucketId}`,
@@ -62,13 +98,13 @@ export function evaluatePortfolioAlerts(params: {
     }
   }
 
-  // 3. Upcoming or past maturities (<= 30 days)
+  // 3. Upcoming or past maturities
   for (const h of analytics.holdings) {
     if (!h.maturityDate) continue
     const daysLeft = Math.ceil(
       (new Date(h.maturityDate).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
     )
-    if (daysLeft <= 30) {
+    if (daysLeft <= thresholds.maturityDays) {
       alerts.push({
         id: `${portfolioId}:maturity:${h.id}`,
         portfolioId,
@@ -84,9 +120,9 @@ export function evaluatePortfolioAlerts(params: {
     }
   }
 
-  // 4. Large single-position drawdown (<= -20%)
+  // 4. Large single-position drawdown
   for (const h of analytics.holdings) {
-    if (h.costBasis > 0 && h.gainLossPct <= -20) {
+    if (h.costBasis > 0 && h.gainLossPct <= -thresholds.drawdownPct) {
       alerts.push({
         id: `${portfolioId}:drawdown:${h.id}`,
         portfolioId,
@@ -94,7 +130,33 @@ export function evaluatePortfolioAlerts(params: {
         category: 'drawdown',
         severity: 'warning',
         title: `Drawdown alert: ${h.ticker ?? h.assetName}`,
-        message: `${h.assetName} is down ${Math.abs(h.gainLossPct).toFixed(1)}% from cost basis.`,
+        message: `${h.assetName} is down ${Math.abs(h.gainLossPct).toFixed(1)}% from cost basis (limit: -${thresholds.drawdownPct}%).`,
+      })
+    }
+  }
+
+  // 5. Per-holding buy/sell price targets
+  for (const h of analytics.holdings) {
+    if (h.targetBuyPrice != null && h.effectivePrice <= h.targetBuyPrice) {
+      alerts.push({
+        id: `${portfolioId}:target-buy:${h.id}`,
+        portfolioId,
+        portfolioName,
+        category: 'price_target',
+        severity: 'info',
+        title: `Buy target reached: ${h.ticker ?? h.assetName}`,
+        message: `${h.assetName} is at ${h.effectivePrice.toFixed(2)} ${h.currency} (buy target ≤ ${h.targetBuyPrice.toFixed(2)}).`,
+      })
+    }
+    if (h.targetSellPrice != null && h.effectivePrice >= h.targetSellPrice) {
+      alerts.push({
+        id: `${portfolioId}:target-sell:${h.id}`,
+        portfolioId,
+        portfolioName,
+        category: 'price_target',
+        severity: 'info',
+        title: `Sell target reached: ${h.ticker ?? h.assetName}`,
+        message: `${h.assetName} is at ${h.effectivePrice.toFixed(2)} ${h.currency} (sell target ≥ ${h.targetSellPrice.toFixed(2)}).`,
       })
     }
   }

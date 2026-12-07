@@ -4,14 +4,15 @@ import { formatCurrency } from '@/lib/utils'
 interface TradeOrdersTableProps {
   orders: TradeOrder[]
   currency: string
+  onLogTrade?: (order: TradeOrder) => void
 }
 
-export default function TradeOrdersTable({ orders, currency }: TradeOrdersTableProps) {
+export default function TradeOrdersTable({ orders, currency, onLogTrade }: TradeOrdersTableProps) {
   if (!orders || orders.length === 0) {
     return (
       <div className="p-8 text-center text-slate-500 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
         <p className="font-medium text-slate-700 dark:text-slate-300">Portfolio is aligned</p>
-        <p className="text-sm">No trades are required to meet this strategy's targets.</p>
+        <p className="text-sm">No trades are required to meet this strategy&apos;s targets.</p>
       </div>
     )
   }
@@ -49,13 +50,30 @@ export default function TradeOrdersTable({ orders, currency }: TradeOrdersTableP
                         </div>
                       </div>
                       
-                      <div className="text-right">
-                        <p className="font-black text-slate-900 dark:text-slate-200">
-                          {formatCurrency(order.amount, currency)}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Drift: {order.pct.toFixed(2)}%
-                        </p>
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <p className="font-black text-slate-900 dark:text-slate-200 tabular-nums">
+                            {formatCurrency(order.amount, currency)}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Drift: {order.pct.toFixed(2)}%
+                          </p>
+                        </div>
+                        {onLogTrade && order.holdings.length > 0 ? (
+                          <button
+                            onClick={() => onLogTrade(order)}
+                            className="btn-secondary text-xs py-1.5 px-3 shrink-0"
+                          >
+                            Log Trade
+                          </button>
+                        ) : order.holdings.length === 0 ? (
+                          <a
+                            href="/holdings"
+                            className="btn-ghost text-xs py-1.5 px-3 shrink-0 text-blue-600 dark:text-blue-400"
+                          >
+                            Add Asset
+                          </a>
+                        ) : null}
                       </div>
                     </div>
 

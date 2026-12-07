@@ -196,3 +196,122 @@ export const HOLDINGS_CSV_TEMPLATE = toCsv(
     ['Tencent Holdings', '0700.HK', 'STOCK', 100, 385, 'HKD', '2026-02-01', 'HK equity'],
   ]
 )
+
+export interface NormalizedImportTransaction {
+  date: string
+  assetName: string
+  ticker: string | null
+  assetType: AssetType
+  type: 'BUY' | 'SELL' | 'DIVIDEND'
+  quantity: number
+  price: number
+  fees: number
+  currency: string
+  notes: string | null
+}
+
+export interface CsvTransactionImportResult {
+  valid: NormalizedImportTransaction[]
+  errors: { row: number; reason: string }[]
+}
+
+export function parseTransactionsCsv(text: string): CsvTransactionImportResult {
+  const matrix = parseCsvRows(text)
+  if (matrix.length < 2) {
+    return {
+      valid: [],
+      errors: [{ row: 1, reason: 'CSV must include a header row and at least one transaction row' }],
+    }
+  }
+
+  const headers = matrix[0].map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  const valid: NormalizedImportTransaction[] = []
+  const errors: { row: number; reason: string }[] = []
+
+  for (let i = 1; i < matrix.length; i++) {
+    const cols = matrix[i]
+    const record: Record<string, string> = {}
+    headers.forEach((h, idx) => {
+      record[h] = cols[idx] ?? ''
+    })
+
+    const ticker = pickField(record, ['ticker', 'symbol', 'code', 'stockcode']).toUpperCase() || null
+    const assetName =
+      pickField(record, ['assetname', 'name', 'description', 'security']) || ticker || ''
+    const rawTxType = pickField(record, ['type', 'action', 'side', 'txtype']).toUpperCase()
+    const txType: 'BUY' | 'SELL' | 'DIVIDEND' | null =
+      rawTxType.startsWith('BUY') || rawTxType === 'BOUGHT' || rawTxType === 'PURCHASE'
+        ? 'BUY'
+        : rawTxType.startsWith('SELL') || rawTxType === 'SOLD'
+        ? 'SELL'
+        : rawTxType.startsWith('DIV')
+        ? 'DIVIDEND'
+        : null
+
+    const rawAssetType = pickField(record, ['assettype', 'category', 'assetclass'])
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_')
+    const assetType: AssetType = VALID_ASSET_TYPES.has(rawAssetType as AssetType)
+      ? (rawAssetType as AssetType)
+      : 'STOCK'
+
+    const quantityRaw = pickField(record, ['quantity', 'qty', 'shares', 'units'])
+    const quantity = quantityRaw ? Math.abs(parseNum(quantityRaw)) : 0
+    const price = Math.abs(parseNum(pickField(record, ['price', 'unitprice', 'amount', 'rate'])))
+    const feesRaw = pickField(record, ['fees', 'fee', 'commission'])
+    const fees = feesRaw ? Math.abs(parseNum(feesRaw)) : 0
+    const currency = (pickField(record, ['currency', 'ccy', 'curr']) || 'USD').toUpperCase().slice(0, 3)
+    const rawDate = pickField(record, ['date', 'tradedate', 'settledate'])
+    const notes = pickField(record, ['notes', 'note', 'memo']) || null
+
+    if (!assetName) {
+      errors.push({ row: i + 1, reason: 'Missing ticker or assetName' })
+      continue
+    }
+    if (!txType) {
+      errors.push({ row: i + 1, reason: `Unsupported transaction type "${rawTxType}"` })
+      continue
+    }
+    if (txType !== 'DIVIDEND' && (!Number.isFinite(quantity) || quantity <= 0)) {
+      errors.push({ row: i + 1, reason: `Invalid quantity for ${assetName}` })
+      continue
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      errors.push({ row: i + 1, reason: `Invalid price/amount for ${assetName}` })
+      continue
+    }
+    if (!Number.isFinite(fees) || fees < 0) {
+      errors.push({ row: i + 1, reason: `Invalid fees for ${assetName}` })
+      continue
+    }
+    const parsedDate = new Date(rawDate)
+    if (!rawDate || Number.isNaN(parsedDate.getTime())) {
+      errors.push({ row: i + 1, reason: `Invalid date "${rawDate}"` })
+      continue
+    }
+
+    valid.push({
+      date: parsedDate.toISOString().split('T')[0],
+      assetName,
+      ticker,
+      assetType,
+      type: txType,
+      quantity,
+      price,
+      fees,
+      currency,
+      notes,
+    })
+  }
+
+  return { valid, errors }
+}
+
+export const TRANSACTIONS_CSV_TEMPLATE = toCsv(
+  ['date', 'ticker', 'assetName', 'type', 'quantity', 'price', 'fees', 'currency', 'notes'],
+  [
+    ['2026-01-15', 'VOO', 'Vanguard S&P 500 ETF', 'BUY', 10, 480.5, 1.5, 'USD', 'Initial buy'],
+    ['2026-03-25', 'VOO', 'Vanguard S&P 500 ETF', 'DIVIDEND', 0, 18.2, 0, 'USD', 'Q1 dividend'],
+    ['2026-06-10', 'VOO', 'Vanguard S&P 500 ETF', 'SELL', 2, 515.0, 1.0, 'USD', 'Trim'],
+  ]
+)

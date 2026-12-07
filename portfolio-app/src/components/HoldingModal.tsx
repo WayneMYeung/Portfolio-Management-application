@@ -25,6 +25,8 @@ const DEFAULT_FORM = {
   manualPrice: '',
   maturityDate: '',
   expectedApr: '',
+  targetBuyPrice: '',
+  targetSellPrice: '',
   notes: '',
 }
 
@@ -44,6 +46,8 @@ export default function HoldingModal({ holding, portfolios, defaultPortfolioId, 
       manualPrice: String(holding.manualPrice ?? ''),
       maturityDate: holding.maturityDate ? new Date(holding.maturityDate).toISOString().split('T')[0] : '',
       expectedApr: holding.expectedApr != null ? String(holding.expectedApr) : '',
+      targetBuyPrice: holding.targetBuyPrice != null ? String(holding.targetBuyPrice) : '',
+      targetSellPrice: holding.targetSellPrice != null ? String(holding.targetSellPrice) : '',
       notes: holding.notes ?? '',
     } : {}),
   })
@@ -89,6 +93,8 @@ export default function HoldingModal({ holding, portfolios, defaultPortfolioId, 
       manualPrice: form.manualPrice ? parseFloat(form.manualPrice) : null,
       maturityDate: form.maturityDate ? new Date(form.maturityDate).toISOString() : null,
       expectedApr: form.expectedApr ? parseFloat(form.expectedApr) : null,
+      targetBuyPrice: form.targetBuyPrice ? parseFloat(form.targetBuyPrice) : null,
+      targetSellPrice: form.targetSellPrice ? parseFloat(form.targetSellPrice) : null,
       notes: form.notes || null,
     }
 
@@ -273,6 +279,36 @@ export default function HoldingModal({ holding, portfolios, defaultPortfolioId, 
                 type="date"
                 value={form.maturityDate}
                 onChange={f('maturityDate')}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {/* Target Buy Price */}
+            <div>
+              <label className="label">Buy Target Alert ({form.currency})</label>
+              <input
+                className="input"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="Alert when price ≤"
+                value={form.targetBuyPrice}
+                onChange={f('targetBuyPrice')}
+              />
+            </div>
+
+            {/* Target Sell Price */}
+            <div>
+              <label className="label">Sell Target Alert ({form.currency})</label>
+              <input
+                className="input"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="Alert when price ≥"
+                value={form.targetSellPrice}
+                onChange={f('targetSellPrice')}
               />
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseHoldingsCsv, toCsv } from './csv'
+import { parseHoldingsCsv, parseTransactionsCsv, toCsv } from './csv'
 
 describe('csv helpers', () => {
   it('serializes and escapes commas and quotes in RFC-4180 format', () => {
@@ -27,5 +27,21 @@ describe('csv helpers', () => {
     })
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0].row).toBe(3)
+  })
+
+  it('parses transaction ledger CSV rows for BUY, SELL, and DIVIDEND', () => {
+    const csv = [
+      'Date,Symbol,Action,Qty,Price,Commission,Currency',
+      '2026-01-10,VOO,BOUGHT,5,480,1.5,USD',
+      '2026-03-20,VOO,DIV,0,12.5,0,USD',
+      '2026-05-01,VOO,SOLD,2,510,1.0,USD',
+    ].join('\n')
+
+    const res = parseTransactionsCsv(csv)
+    expect(res.errors).toHaveLength(0)
+    expect(res.valid).toHaveLength(3)
+    expect(res.valid[0].type).toBe('BUY')
+    expect(res.valid[1].type).toBe('DIVIDEND')
+    expect(res.valid[2].type).toBe('SELL')
   })
 })
