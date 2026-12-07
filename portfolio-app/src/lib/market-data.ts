@@ -112,6 +112,16 @@ export async function backfillPriceHistory(ticker: string, holdingId: string) {
 
   if (history.length === 0) return
 
+  const [holdingRow, quote] = await Promise.all([
+    prisma.holding.findUnique({
+      where: { id: holdingId },
+      select: { currency: true },
+    }),
+    fetchMarketPrice(ticker),
+  ])
+  // Yahoo quotes are denominated in meta.currency; fall back to the holding row for manual tickers/offline.
+  const priceCurrency = quote?.currency ?? holdingRow?.currency ?? 'USD'
+
   // Bulk create (SQLite handles moderate sized arrays well)
   // We use createMany or loop depending on Prisma support for sqlite bulk create
   try {
@@ -119,7 +129,7 @@ export async function backfillPriceHistory(ticker: string, holdingId: string) {
       data: history.map(p => ({
         ticker: ticker.toUpperCase(),
         price: p.price,
-        currency: 'USD', // Simplified for now, in reality should fetch from meta
+        currency: priceCurrency,
         date: new Date(p.date),
         holdingId,
         source: 'yahoo',

@@ -1,5 +1,5 @@
 // src/middleware.ts
-// Protects all routes except /login and public assets
+// Protects routes except NextAuth, cron price refresh, login, and public assets
 
 import { withAuth } from 'next-auth/middleware'
 import { NextResponse } from 'next/server'
@@ -18,6 +18,6 @@ export default withAuth(
 
 export const config = {
   matcher: [
-    '/((?!api/auth|login|_next/static|_next/image|favicon.ico|manifest.json|icons|sw.js|offline).*)',
+    '/((?!api/auth|api/market-data/scheduled|login|_next/static|_next/image|favicon.ico|manifest.json|icons|sw.js|offline).*)',
   ],
 }

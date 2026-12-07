@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
-import { fetchMarketPrices } from '@/lib/market-data'
+import { refreshHoldingsPrices } from '@/lib/refresh-market-prices'
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -23,47 +23,10 @@ export async function POST(req: NextRequest) {
       ticker: { not: null },
       manualPrice: null, // Skip manual overrides
     },
+    select: { id: true, ticker: true },
   })
 
-  const tickers = [...new Set(holdings.map(h => h.ticker!).filter(Boolean))]
-  if (tickers.length === 0) {
-    return NextResponse.json({ data: { updated: 0, prices: {} } })
-  }
-
-  const priceMap = await fetchMarketPrices(tickers)
-
-  // Update current prices in DB
-  const updates = await Promise.allSettled(
-    holdings.map(async h => {
-      const price = priceMap.get(h.ticker!.toUpperCase())
-      if (!price) return null
-
-      // Save to price history for charting
-      await prisma.priceHistory.upsert({
-        where: { holdingId_date: { holdingId: h.id, date: new Date(new Date().toDateString()) } },
-        create: {
-          holdingId: h.id,
-          ticker: h.ticker!,
-          price: price.price,
-          currency: price.currency,
-          date: new Date(),
-          source: 'yahoo',
-        },
-        update: { price: price.price },
-      }).catch(() => {}) // Non-critical
-
-      return prisma.holding.update({
-        where: { id: h.id },
-        data: { currentPrice: price.price },
-      })
-    })
-  )
-
-  const updated = updates.filter(r => r.status === 'fulfilled' && r.value).length
-  const prices = Object.fromEntries(
-    Array.from(priceMap.entries()).map(([ticker, p]) => [ticker, { price: p.price, currency: p.currency, changePct: p.changePct }])
-  )
-
+  const { updated, prices } = await refreshHoldingsPrices(holdings)
   return NextResponse.json({ data: { updated, prices } })
 }
 

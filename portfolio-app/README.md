@@ -284,9 +284,33 @@ npm run db:seed
 ```
 
 ### Adding Family Members
-Family members are **portfolios**, not separate users. One admin manages all portfolios.
 
-If you need separate logins per family member, add users directly to the DB or extend the seed script.
+You can represent people as either **multiple portfolios under one login** or **multiple user accounts**:
+
+- **One login:** Create a portfolio per person (recommended for a single caretaker managing everyone’s allocations).
+- **Separate logins:** Use any of these:
+  - **Seed multiple users:** set `SEED_USERS_JSON` (see [.env.example](.env.example)) and run `npm run db:seed`.
+  - **Runtime (admin-only API):** while signed in as an `admin`, `POST /api/admin/users` with `{ "email", "password", "name", "role?": "user" | "admin" }`. New users manage their **own** portfolios (each row in `Portfolio` belongs to exactly one `User`).
+
+### Automated price refresh (cron)
+
+Configure a long random `CRON_SECRET` in `.env` / Compose, then trigger from your NAS scheduler (example — adjust host and curl path):
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://your-nas:3000/api/market-data/scheduled
+# Optional JSON body to limit one portfolio: {"portfolioId":"..."}
+```
+
+The route is intentionally **not session-based** — it verifies `CRON_SECRET` via `Authorization: Bearer …` or `X-Cron-Secret`.
+
+### Tests
+
+Vitest exercises pure domain logic (`src/lib/*.test.ts`):
+
+```bash
+npm run test       # CI-style
+npm run test:watch # local loop
+```
 
 ### AI Insights Setup
 ```bash

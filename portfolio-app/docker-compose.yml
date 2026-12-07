@@ -41,6 +41,9 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
+      # Optional: POST /api/market-data/scheduled (NAS cron hits this URL)
+      CRON_SECRET: ${CRON_SECRET:-}
+
     volumes:
       # Persist SQLite database and seed flag
       - portfolio_data:/app/data
