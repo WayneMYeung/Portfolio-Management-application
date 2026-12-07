@@ -5,9 +5,10 @@ import { Sparkles, RefreshCw, Clock, ChevronDown, ChevronUp } from 'lucide-react
 
 interface Props {
   portfolioId: string
+  baseCurrency?: string
 }
 
-export default function AiInsightsPanel({ portfolioId }: Props) {
+export default function AiInsightsPanel({ portfolioId, baseCurrency }: Props) {
   const [insights, setInsights] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [generatedAt, setGeneratedAt] = useState<string | null>(null)
@@ -20,7 +21,7 @@ export default function AiInsightsPanel({ portfolioId }: Props) {
       const res = await fetch('/api/ai-insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ portfolioId }),
+        body: JSON.stringify({ portfolioId, baseCurrency }),
       })
       const { data } = await res.json()
       setInsights(data.content)

@@ -5,18 +5,19 @@ import prisma from '@/lib/prisma'
 import { StrategyEvaluator } from '@/lib/strategy-evaluator'
 import { getFxRates } from '@/lib/fx-rates'
 import { computePortfolioAnalytics } from '@/lib/analytics'
-import { fetchMarketPrices, fetchHistoricalPrices } from '@/lib/market-data'
+import { fetchMarketPrices } from '@/lib/market-data'
+import { EvaluateStrategySchema } from '@/lib/strategy-schemas'
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()
-  const { portfolioId, strategy } = body
-
-  if (!portfolioId || !strategy) {
-    return NextResponse.json({ error: 'Missing portfolioId or strategy' }, { status: 400 })
+  const parsed = EvaluateStrategySchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
+  const { portfolioId, strategy } = parsed.data
 
   // 1. Load portfolio and holdings
   const portfolio = await prisma.portfolio.findFirst({
@@ -50,9 +51,16 @@ export async function POST(req: NextRequest) {
   )
 
   // 3. Evaluate the strategy
+  const nowIso = new Date().toISOString()
   const driftReport = StrategyEvaluator.evaluate(
     analytics.holdings,
-    strategy,
+    {
+      ...strategy,
+      isActive: strategy.isActive ?? false,
+      portfolioId: strategy.portfolioId ?? portfolioId,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
     analytics.totalValue
   )
 

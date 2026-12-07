@@ -69,8 +69,11 @@ model Holding {
   purchaseDate  DateTime
   currentPrice  Float?   // Can be null if not yet fetched
   manualPrice   Float?   // Manual override - takes precedence over auto-fetched
-  notes         String?
-  isActive      Boolean  @default(true)
+  notes            String?
+  strategyBucketId String?  // Optional manual override for Strategy Lab leaf assignment
+  maturityDate     DateTime? // Optional maturity date for TIME_DEPOSIT / STRUCTURED products
+  expectedApr      Float?   // Optional expected annual yield / coupon (%)
+  isActive         Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

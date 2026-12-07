@@ -21,13 +21,13 @@ const CustomTooltip = ({ active, payload, label, currency }: any) => {
   if (active && payload && payload.length) {
     const item = payload[0].payload as DriftItem
     return (
-      <div className="bg-white dark:bg-slate-800 p-3 rounded-lg shadow-xl border border-slate-100 dark:border-slate-700">
-        <p className="font-semibold text-slate-800 dark:text-slate-200 mb-2">{label}</p>
-        <div className="space-y-1 text-sm">
-          <p className="text-slate-500">Target: <span className="font-medium text-slate-700 dark:text-slate-300">{item.targetPct.toFixed(1)}%</span></p>
-          <p className="text-slate-500">Actual: <span className="font-medium text-slate-700 dark:text-slate-300">{item.actualPct.toFixed(1)}%</span></p>
-          <p className="text-slate-500">Drift: <span className={`font-medium ${item.driftPct > 0 ? 'text-emerald-500' : item.driftPct < 0 ? 'text-rose-500' : 'text-slate-500'}`}>{(item.driftPct > 0 ? '+' : '')}{item.driftPct.toFixed(2)}%</span></p>
-          <p className="text-slate-500">Value: <span className="font-medium text-slate-700 dark:text-slate-300">{formatCurrency(item.driftValue, currency)}</span></p>
+      <div className="bg-white dark:bg-slate-900 p-3 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100">
+        <p className="font-bold text-slate-900 dark:text-white mb-2">{label}</p>
+        <div className="space-y-1 text-xs">
+          <p className="text-slate-600 dark:text-slate-300">Target: <span className="font-semibold text-slate-900 dark:text-white">{item.targetPct.toFixed(1)}%</span></p>
+          <p className="text-slate-600 dark:text-slate-300">Actual: <span className="font-semibold text-slate-900 dark:text-white">{item.actualPct.toFixed(1)}%</span></p>
+          <p className="text-slate-600 dark:text-slate-300">Drift: <span className={`font-bold ${item.driftPct > 0 ? 'text-emerald-600 dark:text-emerald-400' : item.driftPct < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-400'}`}>{(item.driftPct > 0 ? '+' : '')}{item.driftPct.toFixed(2)}%</span></p>
+          <p className="text-slate-600 dark:text-slate-300">Value: <span className="font-semibold text-slate-900 dark:text-white">{formatCurrency(item.driftValue, currency)}</span></p>
         </div>
       </div>
     )

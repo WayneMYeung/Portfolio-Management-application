@@ -5,6 +5,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { refreshHoldingsPrices } from '@/lib/refresh-market-prices'
+import { getFxRates } from '@/lib/fx-rates'
+import { computePortfolioAnalytics } from '@/lib/analytics'
+import { evaluatePortfolioAlerts, sendAlertsWebhook, type PortfolioAlert } from '@/lib/alerts'
+import type { Currency, InvestmentStrategy } from '@/types'
 
 function cronAuthorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET?.trim()
@@ -45,11 +49,54 @@ export async function POST(req: NextRequest) {
 
   const { updated, prices } = await refreshHoldingsPrices(holdings)
 
+  // Evaluate portfolio alerts and dispatch optional webhook
+  let alertsTriggered = 0
+  let webhookSent = false
+  if (process.env.ALERT_WEBHOOK_URL?.trim()) {
+    const portfolios = await prisma.portfolio.findMany({
+      where: portfolioId ? { id: portfolioId } : undefined,
+      include: {
+        holdings: { where: { isActive: true }, include: { transactions: true } },
+        strategies: { where: { isActive: true }, take: 1 },
+      },
+    })
+    const fx = await getFxRates('USD')
+    const allAlerts: PortfolioAlert[] = []
+    for (const p of portfolios) {
+      const analytics = computePortfolioAnalytics(
+        p.holdings as any,
+        fx.rates,
+        (p.baseCurrency as Currency) || 'USD'
+      )
+      const rawStrat = p.strategies[0]
+      const activeStrategy: InvestmentStrategy | null = rawStrat
+        ? {
+            ...rawStrat,
+            createdAt: rawStrat.createdAt.toISOString(),
+            updatedAt: rawStrat.updatedAt.toISOString(),
+            tree: JSON.parse(rawStrat.tree),
+          }
+        : null
+      allAlerts.push(
+        ...evaluatePortfolioAlerts({
+          portfolioId: p.id,
+          portfolioName: p.name,
+          analytics,
+          activeStrategy,
+        })
+      )
+    }
+    alertsTriggered = allAlerts.length
+    webhookSent = await sendAlertsWebhook(allAlerts)
+  }
+
   return NextResponse.json({
     data: {
       holdingsConsidered: holdings.length,
       updated,
       prices,
+      alertsTriggered,
+      webhookSent,
       at: new Date().toISOString(),
     },
   })

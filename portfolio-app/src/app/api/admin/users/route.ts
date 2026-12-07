@@ -1,4 +1,4 @@
-// Admin-only: create additional logins (family members). Admin must be signed in.
+// Admin-only: list and create additional logins (family members). Admin must be signed in.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
@@ -14,15 +14,39 @@ const CreateUserSchema = z.object({
   role: z.enum(['user', 'admin']).optional(),
 })
 
-export async function POST(req: NextRequest) {
+async function requireAdmin() {
   const session = await getServerSession(authOptions)
   if (!session?.user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
-
   if ((session.user as { role?: string }).role !== 'admin') {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
   }
+  return { session }
+}
+
+export async function GET() {
+  const auth = await requireAdmin()
+  if (auth.error) return auth.error
+
+  const users = await prisma.user.findMany({
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      createdAt: true,
+      _count: { select: { portfolios: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  return NextResponse.json({ data: users })
+}
+
+export async function POST(req: NextRequest) {
+  const auth = await requireAdmin()
+  if (auth.error) return auth.error
 
   const body = await req.json()
   const parsed = CreateUserSchema.safeParse(body)
@@ -41,7 +65,14 @@ export async function POST(req: NextRequest) {
         name,
         role: role ?? 'user',
       },
-      select: { id: true, email: true, name: true, role: true, createdAt: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        createdAt: true,
+        _count: { select: { portfolios: true } },
+      },
     })
     return NextResponse.json({ data: user }, { status: 201 })
   } catch (e: unknown) {

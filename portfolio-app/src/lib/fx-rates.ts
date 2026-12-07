@@ -3,6 +3,7 @@
 
 import prisma from './prisma'
 import type { Currency, FxRates } from '@/types'
+export { convertCurrency } from './currency'
 
 const CACHE_TTL_MS = 60 * 60 * 1000 // 1 hour
 
@@ -106,29 +107,4 @@ function convertBase(usdRates: Record<string, number>, base: Currency): Record<s
     converted[currency] = rate / baseRate
   }
   return converted
-}
-
-/**
- * Convert an amount from one currency to another.
- */
-export function convertCurrency(
-  amount: number,
-  from: string,
-  to: string,
-  rates: Record<string, number>
-): number {
-  if (from === to) return amount
-  const fromRate = rates[from] ?? 1
-  const toRate = rates[to] ?? 1
-  // rates are relative to a base (e.g. USD=1)
-  // to convert: amount / fromRate * toRate
-  // but since rates[from] means "1 USD = X from", we need to invert
-  // Actually: rates[X] = how much X per base
-  // amount in FROM -> to base: amount / rates[FROM]  (if base=USD, rates[from]=7.82 for HKD means 1 USD = 7.82 HKD, so 7.82 HKD = 1 USD)
-  // Wait, exchangerate format: base=USD, rates={HKD:7.82} means 1 USD = 7.82 HKD
-  // So: HKD->USD: amount / 7.82; USD->HKD: amount * 7.82
-  // FROM to TO: (amount / rates[FROM]) * rates[TO] — when base is USD
-  // If base is not USD, same logic applies since convertBase already adjusted
-  const baseAmount = amount / fromRate
-  return baseAmount * toRate
 }

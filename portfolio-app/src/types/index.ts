@@ -22,6 +22,17 @@ export interface Portfolio {
   holdings: Holding[]
 }
 
+export interface HoldingTransaction {
+  id: string
+  type: 'BUY' | 'SELL' | 'DIVIDEND' | string
+  quantity: number
+  price: number
+  fees: number
+  date: string
+  notes?: string | null
+  createdAt?: string
+}
+
 export interface Holding {
   id: string
   assetName: string
@@ -34,10 +45,14 @@ export interface Holding {
   currentPrice?: number | null
   manualPrice?: number | null
   notes?: string | null
+  strategyBucketId?: string | null
+  maturityDate?: string | null
+  expectedApr?: number | null
   isActive: boolean
   portfolioId: string
   createdAt: string
   updatedAt: string
+  transactions?: HoldingTransaction[]
 }
 
 // Computed holding with analytics
@@ -45,10 +60,12 @@ export interface HoldingWithAnalytics extends Holding {
   effectivePrice: number      // manualPrice ?? currentPrice ?? purchasePrice
   marketValue: number         // quantity * effectivePrice (in holding currency)
   marketValueBase: number     // converted to portfolio base currency
-  costBasis: number           // quantity * purchasePrice (in holding currency)
+  costBasis: number           // quantity * purchasePrice (in holding currency or base)
   gainLoss: number            // marketValue - costBasis
   gainLossPct: number         // gainLoss / costBasis * 100
   allocationPct: number       // marketValueBase / totalPortfolioValue * 100
+  dividendsBase?: number      // total dividends received in base currency
+  realizedGainLossBase?: number // realized P&L from sells in base currency
 }
 
 export interface PortfolioAnalytics {
@@ -56,15 +73,23 @@ export interface PortfolioAnalytics {
   totalCost: number
   totalGainLoss: number
   totalGainLossPct: number
+  totalDividends: number
+  realizedGainLoss: number
+  totalReturn: number         // unrealized + realized + dividends
+  totalReturnPct: number
   dailyChange: number
   dailyChangePct: number
   volatility: number
   history: { date: string; value: number }[]
+  benchmarkSymbol?: string
+  benchmarkComparison?: { date: string; portfolioPct: number; benchmarkPct: number }[]
   holdings: HoldingWithAnalytics[]
   allocationByType: { name: string; value: number; pct: number }[]
   currencyExposure: { currency: string; value: number; pct: number }[]
   topHoldings: HoldingWithAnalytics[]
   concentrationRisk: number   // top holding % of portfolio
+  monthlyDividends?: { month: string; amount: number }[]
+  projectedAnnualIncome?: number
 }
 
 export interface FxRates {

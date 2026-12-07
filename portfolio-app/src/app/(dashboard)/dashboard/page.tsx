@@ -1,19 +1,31 @@
 'use client'
 // src/app/(dashboard)/dashboard/page.tsx
-import { useEffect, useState } from 'react'
-import { TrendingUp, TrendingDown, DollarSign, Briefcase, Sparkles, RefreshCw } from 'lucide-react'
-import { formatCurrency, formatPct, getGainLossColor, CHART_COLORS } from '@/lib/utils'
+import { useCallback, useEffect, useState } from 'react'
+import { TrendingUp, TrendingDown, DollarSign, Briefcase, RefreshCw } from 'lucide-react'
+import { formatCurrency, formatPct, getGainLossColor, CURRENCIES } from '@/lib/utils'
 import AllocationChart from '@/components/charts/AllocationChart'
 import CurrencyExposureChart from '@/components/charts/CurrencyExposureChart'
 import HistoricalValueChart from '@/components/charts/HistoricalValueChart'
 import TopHoldingsTable from '@/components/holdings/TopHoldingsTable'
 import AiInsightsPanel from '@/components/AiInsightsPanel'
 import PortfolioSelector from '@/components/PortfolioSelector'
-import type { Portfolio, PortfolioAnalytics } from '@/types'
+import type { Currency, Portfolio, PortfolioAnalytics } from '@/types'
+
+const RANGES = ['1M', '3M', '6M', '1Y', 'ALL'] as const
+const BENCHMARKS = [
+  { value: '', label: 'Value (No Benchmark)' },
+  { value: 'SPY', label: 'vs S&P 500 (SPY)' },
+  { value: 'QQQ', label: 'vs Nasdaq 100 (QQQ)' },
+  { value: 'VT', label: 'vs FTSE All-World (VT)' },
+  { value: '2800.HK', label: 'vs Hang Seng (2800.HK)' },
+] as const
 
 export default function DashboardPage() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [displayCurrency, setDisplayCurrency] = useState<Currency>('USD')
+  const [range, setRange] = useState<(typeof RANGES)[number]>('1M')
+  const [benchmark, setBenchmark] = useState<string>('')
   const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
   const [loading, setLoading] = useState(true)
   const [analyticsLoading, setAnalyticsLoading] = useState(false)
@@ -22,22 +34,48 @@ export default function DashboardPage() {
     fetch('/api/portfolios')
       .then(r => r.json())
       .then(({ data }) => {
-        setPortfolios(data ?? [])
-        if (data?.[0]) setSelectedId(data[0].id)
+        const list: Portfolio[] = data ?? []
+        setPortfolios(list)
+        if (list.length > 1) {
+          setSelectedId('all')
+          setDisplayCurrency(list[0].baseCurrency)
+        } else if (list[0]) {
+          setSelectedId(list[0].id)
+          setDisplayCurrency(list[0].baseCurrency)
+        }
       })
       .finally(() => setLoading(false))
   }, [])
 
-  useEffect(() => {
+  const loadAnalytics = useCallback(() => {
     if (!selectedId) return
     setAnalyticsLoading(true)
-    fetch(`/api/analytics/${selectedId}`)
+    const params = new URLSearchParams({ range })
+    if (selectedId === 'all') {
+      params.set('baseCurrency', displayCurrency)
+    }
+    if (benchmark) {
+      params.set('benchmark', benchmark)
+    }
+    fetch(`/api/analytics/${selectedId}?${params.toString()}`)
       .then(r => r.json())
       .then(({ data }) => setAnalytics(data))
       .finally(() => setAnalyticsLoading(false))
-  }, [selectedId])
+  }, [selectedId, range, displayCurrency, benchmark])
+
+  useEffect(() => {
+    loadAnalytics()
+  }, [loadAnalytics])
+
+  useEffect(() => {
+    const handler = () => loadAnalytics()
+    window.addEventListener('wealthapp:prices-refreshed', handler)
+    return () => window.removeEventListener('wealthapp:prices-refreshed', handler)
+  }, [loadAnalytics])
 
   const selectedPortfolio = portfolios.find(p => p.id === selectedId)
+  const activeCurrency =
+    selectedId === 'all' ? displayCurrency : selectedPortfolio?.baseCurrency ?? 'USD'
 
   if (loading) return <DashboardSkeleton />
 
@@ -61,47 +99,75 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Dashboard</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {selectedPortfolio?.ownerName}'s portfolio overview
+            {selectedId === 'all'
+              ? `Consolidated net worth across ${portfolios.length} portfolios`
+              : `${selectedPortfolio?.ownerName}'s portfolio overview`}
           </p>
         </div>
-        <PortfolioSelector
-          portfolios={portfolios}
-          selectedId={selectedId}
-          onChange={setSelectedId}
-        />
+        <div className="flex items-center gap-2">
+          <PortfolioSelector
+            portfolios={portfolios}
+            selectedId={selectedId}
+            onChange={setSelectedId}
+            includeAllOption
+          />
+          {selectedId === 'all' && (
+            <select
+              className="input w-auto bg-white dark:bg-slate-900 font-medium"
+              value={displayCurrency}
+              onChange={e => setDisplayCurrency(e.target.value as Currency)}
+              aria-label="Consolidated display currency"
+            >
+              {CURRENCIES.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
-      {analyticsLoading ? (
-        <div className="flex items-center gap-2 text-slate-500"><RefreshCw className="w-4 h-4 animate-spin" /> Loading analytics...</div>
+      {analyticsLoading && !analytics ? (
+        <div className="flex items-center gap-2 text-slate-500">
+          <RefreshCw className="w-4 h-4 animate-spin" /> Loading analytics...
+        </div>
       ) : analytics ? (
         <>
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <KpiCard
               label="Total Value"
-              value={formatCurrency(analytics.totalValue, selectedPortfolio?.baseCurrency)}
+              value={formatCurrency(analytics.totalValue, activeCurrency)}
+              subValue={
+                analytics.totalDividends > 0 || analytics.realizedGainLoss !== 0
+                  ? `Div: ${formatCurrency(analytics.totalDividends, activeCurrency)}`
+                  : undefined
+              }
               icon={DollarSign}
               iconColor="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
             />
             <KpiCard
               label="Daily Change"
-              value={formatCurrency(analytics.dailyChange, selectedPortfolio?.baseCurrency)}
+              value={formatCurrency(analytics.dailyChange, activeCurrency)}
               subValue={formatPct(analytics.dailyChangePct)}
               icon={analytics.dailyChange >= 0 ? TrendingUp : TrendingDown}
-              iconColor={analytics.dailyChange >= 0
-                ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
-                : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400'}
+              iconColor={
+                analytics.dailyChange >= 0
+                  ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
+                  : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400'
+              }
               valueColor={getGainLossColor(analytics.dailyChange)}
             />
             <KpiCard
-              label="Total Gain/Loss"
-              value={formatCurrency(analytics.totalGainLoss, selectedPortfolio?.baseCurrency)}
-              subValue={formatPct(analytics.totalGainLossPct)}
-              icon={analytics.totalGainLoss >= 0 ? TrendingUp : TrendingDown}
-              iconColor={analytics.totalGainLoss >= 0
-                ? 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400'
-                : 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'}
-              valueColor={getGainLossColor(analytics.totalGainLoss)}
+              label="Total Return"
+              value={formatCurrency(analytics.totalReturn, activeCurrency)}
+              subValue={`${formatPct(analytics.totalReturnPct)} (Unrealized ${formatPct(analytics.totalGainLossPct)})`}
+              icon={analytics.totalReturn >= 0 ? TrendingUp : TrendingDown}
+              iconColor={
+                analytics.totalReturn >= 0
+                  ? 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400'
+                  : 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'
+              }
+              valueColor={getGainLossColor(analytics.totalReturn)}
             />
             <KpiCard
               label="Annualized Vol"
@@ -115,20 +181,59 @@ export default function DashboardPage() {
               value={`${analytics.concentrationRisk.toFixed(1)}%`}
               subValue={analytics.concentrationRisk > 30 ? '⚠️ High' : '✅ OK'}
               icon={TrendingUp}
-              iconColor={analytics.concentrationRisk > 30
-                ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
-                : 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400'}
+              iconColor={
+                analytics.concentrationRisk > 30
+                  ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+                  : 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400'
+              }
             />
           </div>
 
           {/* Historical Chart */}
-          <div className="card text-2xl font-bold">
-            <div className="card-header border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="font-semibold text-slate-800 dark:text-slate-200">Portfolio Performance (30D)</h2>
-              <span className="text-xs font-medium text-slate-400">Values in {selectedPortfolio?.baseCurrency}</span>
+          <div className="card">
+            <div className="card-header border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="font-semibold text-slate-800 dark:text-slate-200">
+                  Portfolio Performance ({range})
+                </h2>
+                {analyticsLoading && <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  className="input w-auto py-1.5 px-3 text-xs font-medium"
+                  value={benchmark}
+                  onChange={e => setBenchmark(e.target.value)}
+                  aria-label="Compare with benchmark"
+                >
+                  {BENCHMARKS.map(b => (
+                    <option key={b.value} value={b.value}>{b.label}</option>
+                  ))}
+                </select>
+                <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+                  {RANGES.map(r => (
+                    <button
+                      key={r}
+                      onClick={() => setRange(r)}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                        range === r
+                          ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                {!benchmark && <span className="text-xs font-medium text-slate-400">in {activeCurrency}</span>}
+              </div>
             </div>
             <div className="card-body">
-              <HistoricalValueChart data={analytics.history} currency={selectedPortfolio?.baseCurrency ?? 'USD'} />
+              <HistoricalValueChart
+                data={analytics.history}
+                currency={activeCurrency}
+                benchmarkSymbol={analytics.benchmarkSymbol}
+                benchmarkData={analytics.benchmarkComparison}
+              />
             </div>
           </div>
 
@@ -139,7 +244,7 @@ export default function DashboardPage() {
                 <h2 className="font-semibold text-slate-800 dark:text-slate-200">Asset Allocation</h2>
               </div>
               <div className="card-body">
-                <AllocationChart data={analytics.allocationByType} currency={selectedPortfolio?.baseCurrency ?? 'USD'} />
+                <AllocationChart data={analytics.allocationByType} currency={activeCurrency} />
               </div>
             </div>
             <div className="card">
@@ -158,13 +263,13 @@ export default function DashboardPage() {
               <h2 className="font-semibold text-slate-800 dark:text-slate-200">Top Holdings</h2>
             </div>
             <div className="card-body p-0">
-              <TopHoldingsTable holdings={analytics.topHoldings} currency={selectedPortfolio?.baseCurrency ?? 'USD'} />
+              <TopHoldingsTable holdings={analytics.topHoldings} currency={activeCurrency} />
             </div>
           </div>
 
           {/* AI Insights */}
           {selectedId && (
-            <AiInsightsPanel portfolioId={selectedId} />
+            <AiInsightsPanel portfolioId={selectedId} baseCurrency={activeCurrency} />
           )}
         </>
       ) : null}
@@ -172,19 +277,36 @@ export default function DashboardPage() {
   )
 }
 
-function KpiCard({ label, value, subValue, icon: Icon, iconColor, valueColor }: {
-  label: string; value: string; subValue?: string
-  icon: React.ElementType; iconColor: string; valueColor?: string
+function KpiCard({
+  label,
+  value,
+  subValue,
+  icon: Icon,
+  iconColor,
+  valueColor,
+}: {
+  label: string
+  value: string
+  subValue?: string
+  icon: React.ElementType
+  iconColor: string
+  valueColor?: string
 }) {
   return (
     <div className="card p-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</p>
-          <p className={`text-xl font-bold mt-1 ${valueColor ?? 'text-slate-900 dark:text-white'}`}>{value}</p>
-          {subValue && <p className={`text-xs mt-0.5 ${valueColor ?? 'text-slate-500'}`}>{subValue}</p>}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            {label}
+          </p>
+          <p className={`text-xl font-bold mt-1 truncate ${valueColor ?? 'text-slate-900 dark:text-white'}`}>
+            {value}
+          </p>
+          {subValue && (
+            <p className={`text-xs mt-0.5 truncate ${valueColor ?? 'text-slate-500'}`}>{subValue}</p>
+          )}
         </div>
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${iconColor}`}>
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconColor}`}>
           <Icon className="w-5 h-5" />
         </div>
       </div>

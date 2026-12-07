@@ -23,34 +23,43 @@ export class StrategyEvaluator {
     for (const h of holdings) {
       // Find the best leaf match for this holding.
       let bestMatch: StrategyLeaf | null = null
-      
-      for (const leaf of targetLeaves) {
-        // Priority 1: Multi-ticker match
-        if (leaf.tickers && h.ticker && leaf.tickers.some(t => t.toUpperCase() === h.ticker?.toUpperCase())) {
-          bestMatch = leaf
-          break
-        }
 
-        // Priority 2: Single ticker match (legacy/simple)
-        if (leaf.ticker && h.ticker && leaf.ticker.toUpperCase() === h.ticker?.toUpperCase()) {
-          bestMatch = leaf
-          break
-        }
+      // Priority 0: Explicit manual override on holding
+      if (h.strategyBucketId) {
+        bestMatch = targetLeaves.find(leaf => leaf.id === h.strategyBucketId) || null
+      }
 
-        // Priority 3: Keyword detection (Case-insensitive match in Name or Notes)
-        if (leaf.keywords && leaf.keywords.length > 0) {
-          const nameMatch = leaf.keywords.some(k => h.assetName.toLowerCase().includes(k.toLowerCase()))
-          const noteMatch = leaf.keywords.some(k => h.notes?.toLowerCase().includes(k.toLowerCase()))
-          if (nameMatch || noteMatch) {
+      if (!bestMatch) {
+        for (const leaf of targetLeaves) {
+          // Priority 1: Multi-ticker match
+          if (leaf.tickers && h.ticker && leaf.tickers.some(t => t.toUpperCase() === h.ticker?.toUpperCase())) {
             bestMatch = leaf
             break
           }
+
+          // Priority 2: Single ticker match (legacy/simple)
+          if (leaf.ticker && h.ticker && leaf.ticker.toUpperCase() === h.ticker?.toUpperCase()) {
+            bestMatch = leaf
+            break
+          }
+
+          // Priority 3: Keyword detection (Case-insensitive match in Name or Notes)
+          if (leaf.keywords && leaf.keywords.length > 0) {
+            const nameMatch = leaf.keywords.some(k => h.assetName.toLowerCase().includes(k.toLowerCase()))
+            const noteMatch = leaf.keywords.some(k => h.notes?.toLowerCase().includes(k.toLowerCase()))
+            if (nameMatch || noteMatch) {
+              bestMatch = leaf
+              break
+            }
+          }
         }
       }
-      
+
       // Priority 4: Asset type fallback (only if no specific asset match found)
       if (!bestMatch) {
-        bestMatch = targetLeaves.find(leaf => !leaf.ticker && !leaf.tickers && !leaf.keywords && leaf.assetType === h.assetType) || null
+        bestMatch = targetLeaves.find(leaf => !leaf.ticker && !leaf.tickers && !leaf.keywords && leaf.assetType === h.assetType)
+          || targetLeaves.find(leaf => leaf.assetType === h.assetType)
+          || null
       }
 
       if (bestMatch) {

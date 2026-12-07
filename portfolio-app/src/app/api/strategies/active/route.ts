@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { getPresets } from '@/lib/strategy-registry'
+import { ActivateStrategySchema } from '@/lib/strategy-schemas'
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -38,14 +39,14 @@ export async function PUT(req: NextRequest) {
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json()
-  const { portfolioId, strategyId, isPreset } = body
-
-  if (!portfolioId || !strategyId) {
-    return NextResponse.json({ error: 'Missing portfolioId or strategyId' }, { status: 400 })
+  const parsed = ActivateStrategySchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
+  const { portfolioId, strategyId, isPreset } = parsed.data
 
   // Verify portfolio ownership
-  const portfolio = await prisma.portfolio.findUnique({
+  const portfolio = await prisma.portfolio.findFirst({
     where: { id: portfolioId, userId: (session.user as any).id }
   })
 

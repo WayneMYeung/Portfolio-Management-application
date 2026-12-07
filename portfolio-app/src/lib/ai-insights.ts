@@ -34,7 +34,10 @@ function buildPrompt(portfolioName: string, a: PortfolioAnalytics): string {
 
 Portfolio: ${portfolioName}
 Total Value: $${a.totalValue.toLocaleString()}
-Total Gain/Loss: ${a.totalGainLossPct.toFixed(2)}%
+Total Unrealized Gain/Loss: ${a.totalGainLossPct.toFixed(2)}%
+Realized Gain/Loss: $${a.realizedGainLoss.toLocaleString()}
+Dividends Received: $${a.totalDividends.toLocaleString()}
+Annualized Volatility: ${a.volatility.toFixed(1)}%
 Concentration Risk (top holding): ${a.concentrationRisk.toFixed(1)}%
 Top Holdings: ${topHoldingNames}
 Asset Allocation: ${a.allocationByType.map(t => `${t.name}: ${t.pct.toFixed(1)}%`).join(', ')}
@@ -98,7 +101,7 @@ function mockInsights(portfolioName: string, a: PortfolioAnalytics): string {
 
   return `Portfolio Summary for "${portfolioName}":
 
-Your portfolio currently holds ${a.holdings.length} positions with a total value of ${a.totalValue.toLocaleString()} and an overall return of ${a.totalGainLossPct.toFixed(2)}%.
+Your portfolio currently holds ${a.holdings.length} positions with a total value of ${a.totalValue.toLocaleString()}, unrealized return of ${a.totalGainLossPct.toFixed(2)}%, realized P&L of ${a.realizedGainLoss.toLocaleString()}, dividends of ${a.totalDividends.toLocaleString()}, and estimated annualized volatility of ${a.volatility.toFixed(1)}%.
 
 Diversification: ${a.allocationByType.map(t => `${t.name} represents ${t.pct.toFixed(0)}%`).join('; ')}.
 

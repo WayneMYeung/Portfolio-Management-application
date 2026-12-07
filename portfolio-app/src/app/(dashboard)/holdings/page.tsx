@@ -1,13 +1,13 @@
 'use client'
 // src/app/(dashboard)/holdings/page.tsx
 import { Suspense, useEffect, useState } from 'react'
-import { Plus, Search, Filter, Edit2, Trash2, RefreshCw } from 'lucide-react'
+import { Plus, Search, Edit2, Trash2, RefreshCw, Upload, Download, List } from 'lucide-react'
 import { formatCurrency, formatPct, getGainLossColor, getAssetTypeLabel, ASSET_TYPES } from '@/lib/utils'
 import type { Holding, Portfolio } from '@/types'
 import HoldingModal from '@/components/HoldingModal'
 import TransactionModal from '@/components/TransactionModal'
+import CsvImportModal from '@/components/CsvImportModal'
 import { useSearchParams } from 'next/navigation'
-import { List } from 'lucide-react'
 
 function HoldingsContent() {
   const searchParams = useSearchParams()
@@ -20,6 +20,7 @@ function HoldingsContent() {
   const [filterType, setFilterType] = useState('')
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editingHolding, setEditingHolding] = useState<Holding | null>(null)
   const [transactionHolding, setTransactionHolding] = useState<Holding | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -72,7 +73,26 @@ function HoldingsContent() {
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Holdings</h1>
           <p className="text-sm text-slate-500">{filtered.length} positions</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setImportOpen(portfolios.length > 0)}
+            disabled={portfolios.length === 0}
+            className="btn-secondary"
+          >
+            <Upload className="w-4 h-4" /> Import CSV
+          </button>
+          <a
+            href={`/api/holdings/export?type=holdings${filterPortfolio ? `&portfolioId=${filterPortfolio}` : ''}`}
+            className="btn-secondary"
+          >
+            <Download className="w-4 h-4" /> Export Holdings
+          </a>
+          <a
+            href={`/api/holdings/export?type=transactions${filterPortfolio ? `&portfolioId=${filterPortfolio}` : ''}`}
+            className="btn-ghost text-xs"
+          >
+            <Download className="w-4 h-4" /> Ledger CSV
+          </a>
           <button onClick={refreshPrices} disabled={refreshing} className="btn-secondary">
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} /> Refresh Prices
           </button>
@@ -212,6 +232,15 @@ function HoldingsContent() {
           holding={transactionHolding}
           onClose={() => setTransactionHolding(null)}
           onUpdated={loadHoldings}
+        />
+      )}
+
+      {importOpen && (
+        <CsvImportModal
+          portfolios={portfolios}
+          defaultPortfolioId={filterPortfolio || portfolios[0]?.id || ''}
+          onClose={() => setImportOpen(false)}
+          onImported={loadHoldings}
         />
       )}
     </div>

@@ -43,6 +43,8 @@ services:
 
       # Optional: POST /api/market-data/scheduled (NAS cron hits this URL)
       CRON_SECRET: ${CRON_SECRET:-}
+      # Optional: Webhook URL for alerts during scheduled refresh
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
 
     volumes:
       # Persist SQLite database and seed flag

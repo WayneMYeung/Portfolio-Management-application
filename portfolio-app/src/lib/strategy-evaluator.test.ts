@@ -90,4 +90,27 @@ describe('StrategyEvaluator.evaluate', () => {
     expect(eq?.actualPct).toBeCloseTo(60, 5)
     expect(eq?.targetPct).toBeCloseTo(60, 5)
   })
+
+  it('respects explicit strategyBucketId override and separates All-Weather ETF buckets', async () => {
+    const { PRESET_STRATEGIES } = await import('./strategy-registry')
+    const allWeather = PRESET_STRATEGIES.find(s => s.id === 'preset_all_weather')!
+
+    const holdings = [
+      analyticHolding({ id: 'h1', ticker: 'TLT', assetName: '20Y Treasury', assetType: 'ETF', marketValueBase: 40 }),
+      analyticHolding({ id: 'h2', ticker: 'DBC', assetName: 'Commodity Index', assetType: 'ETF', marketValueBase: 10 }),
+      analyticHolding({
+        id: 'h3',
+        ticker: 'CUSTOM',
+        assetName: 'Custom Bond Fund',
+        assetType: 'STOCK',
+        strategyBucketId: 'mtb',
+        marketValueBase: 50,
+      }),
+    ]
+
+    const report = StrategyEvaluator.evaluate(holdings, allWeather, 100)
+    expect(report.items.find(i => i.bucketId === 'ltb')?.actualPct).toBeCloseTo(40, 5)
+    expect(report.items.find(i => i.bucketId === 'comm')?.actualPct).toBeCloseTo(10, 5)
+    expect(report.items.find(i => i.bucketId === 'mtb')?.actualPct).toBeCloseTo(50, 5)
+  })
 })

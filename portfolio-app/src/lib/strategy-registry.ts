@@ -37,16 +37,35 @@ export const PRESET_STRATEGIES: InvestmentStrategy[] = [
       weight: 1.0,
       children: [
         { id: 'eq', label: 'Stocks', weight: 0.30, assetType: 'STOCK' },
-        { id: 'ltb', label: 'Long-Term Bonds', weight: 0.40, assetType: 'ETF' },
-        { id: 'mtb', label: 'Intermediate Bonds', weight: 0.15, assetType: 'ETF' },
-        { 
-          id: 'gold', 
-          label: 'Gold / Metals', 
-          weight: 0.075, 
-          tickers: ['GLD', 'IAU', 'SLV', 'DBC'],
-          keywords: ['Physical Gold', 'Physical Silver', 'Bullion', 'Metal']
+        {
+          id: 'ltb',
+          label: 'Long-Term Bonds',
+          weight: 0.40,
+          tickers: ['TLT', 'EDV', 'VGLT', 'ZROZ', '2819.HK'],
+          keywords: ['Long-Term', '20+ Year', 'Long Bond'],
         },
-        { id: 'comm', label: 'Commodities', weight: 0.075, assetType: 'ETF' }
+        {
+          id: 'mtb',
+          label: 'Intermediate Bonds',
+          weight: 0.15,
+          tickers: ['IEF', 'BND', 'AGG', 'VGIT', 'SCHZ'],
+          keywords: ['Intermediate', 'Aggregate', 'Bond', 'Fixed Income'],
+          assetType: 'ETF',
+        },
+        {
+          id: 'gold',
+          label: 'Gold / Metals',
+          weight: 0.075,
+          tickers: ['GLD', 'IAU', 'SLV', 'SGOL'],
+          keywords: ['Physical Gold', 'Physical Silver', 'Bullion', 'Gold', 'Metal'],
+        },
+        {
+          id: 'comm',
+          label: 'Commodities',
+          weight: 0.075,
+          tickers: ['DBC', 'GSG', 'PDBC', 'COMT'],
+          keywords: ['Commodity', 'Commodities', 'Energy', 'Agriculture'],
+        },
       ]
     }
   ),
@@ -65,10 +84,35 @@ export const PRESET_STRATEGIES: InvestmentStrategy[] = [
           weight: 0.80,
           children: [
             { id: 'c_eq', label: 'Core Stocks', weight: 0.30, assetType: 'STOCK' },
-            { id: 'c_ltb', label: 'Long-Term Bonds', weight: 0.40, assetType: 'ETF' },
-            { id: 'c_mtb', label: 'Intermediate Bonds', weight: 0.15, assetType: 'ETF' },
-            { id: 'c_gold', label: 'Gold/Metals', weight: 0.075, tickers: ['GLD', 'IAU', 'SLV'], keywords: ['Gold', 'Metal'] },
-            { id: 'c_comm', label: 'Commodities', weight: 0.075, assetType: 'ETF' }
+            {
+              id: 'c_ltb',
+              label: 'Long-Term Bonds',
+              weight: 0.40,
+              tickers: ['TLT', 'EDV', 'VGLT', 'ZROZ', '2819.HK'],
+              keywords: ['Long-Term', '20+ Year', 'Long Bond'],
+            },
+            {
+              id: 'c_mtb',
+              label: 'Intermediate Bonds',
+              weight: 0.15,
+              tickers: ['IEF', 'BND', 'AGG', 'VGIT', 'SCHZ'],
+              keywords: ['Intermediate', 'Aggregate', 'Bond', 'Fixed Income'],
+              assetType: 'ETF',
+            },
+            {
+              id: 'c_gold',
+              label: 'Gold/Metals',
+              weight: 0.075,
+              tickers: ['GLD', 'IAU', 'SLV', 'SGOL'],
+              keywords: ['Gold', 'Metal', 'Bullion'],
+            },
+            {
+              id: 'c_comm',
+              label: 'Commodities',
+              weight: 0.075,
+              tickers: ['DBC', 'GSG', 'PDBC', 'COMT'],
+              keywords: ['Commodity', 'Commodities'],
+            },
           ]
         },
         {

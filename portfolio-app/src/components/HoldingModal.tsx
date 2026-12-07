@@ -23,6 +23,8 @@ const DEFAULT_FORM = {
   currency: 'USD',
   purchaseDate: new Date().toISOString().split('T')[0],
   manualPrice: '',
+  maturityDate: '',
+  expectedApr: '',
   notes: '',
 }
 
@@ -40,6 +42,8 @@ export default function HoldingModal({ holding, portfolios, defaultPortfolioId, 
       currency: holding.currency,
       purchaseDate: new Date(holding.purchaseDate).toISOString().split('T')[0],
       manualPrice: String(holding.manualPrice ?? ''),
+      maturityDate: holding.maturityDate ? new Date(holding.maturityDate).toISOString().split('T')[0] : '',
+      expectedApr: holding.expectedApr != null ? String(holding.expectedApr) : '',
       notes: holding.notes ?? '',
     } : {}),
   })
@@ -83,6 +87,8 @@ export default function HoldingModal({ holding, portfolios, defaultPortfolioId, 
       currency: form.currency,
       purchaseDate: new Date(form.purchaseDate).toISOString(),
       manualPrice: form.manualPrice ? parseFloat(form.manualPrice) : null,
+      maturityDate: form.maturityDate ? new Date(form.maturityDate).toISOString() : null,
+      expectedApr: form.expectedApr ? parseFloat(form.expectedApr) : null,
       notes: form.notes || null,
     }
 
@@ -240,6 +246,33 @@ export default function HoldingModal({ holding, portfolios, defaultPortfolioId, 
                 placeholder="Leave blank for auto"
                 value={form.manualPrice}
                 onChange={f('manualPrice')}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {/* Expected APR / Yield */}
+            <div>
+              <label className="label">Expected APR / Yield (%)</label>
+              <input
+                className="input"
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="e.g. 4.5"
+                value={form.expectedApr}
+                onChange={f('expectedApr')}
+              />
+            </div>
+
+            {/* Maturity Date */}
+            <div>
+              <label className="label">Maturity Date (Deposits/Notes)</label>
+              <input
+                className="input"
+                type="date"
+                value={form.maturityDate}
+                onChange={f('maturityDate')}
               />
             </div>
           </div>

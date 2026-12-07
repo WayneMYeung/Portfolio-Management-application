@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Holding } from '@/types'
-import { computePortfolioAnalytics, estimateVolatility } from './analytics'
+import { computePortfolioAnalytics, estimateVolatility, buildBenchmarkComparison } from './analytics'
 
 function baseHolding(overrides: Partial<Holding> = {}): Holding {
   const now = new Date().toISOString()
@@ -61,5 +61,82 @@ describe('computePortfolioAnalytics', () => {
       a.allocationByType.find(x => x.name === 'Stocks')?.pct ?? 0
     expect(stockPct).toBeCloseTo(((10 * 110) / (10 * 110 + 2 * 50)) * 100, 2)
     expect(Math.max(...a.holdings.map(x => x.allocationPct))).toBeGreaterThanOrEqual(Math.min(...a.holdings.map(x => x.allocationPct)))
+  })
+
+  it('suppresses intraday market change when manualPrice is set and tracks cash/manual history', () => {
+    const hManual = baseHolding({
+      id: 'm1',
+      ticker: 'AAPL',
+      quantity: 5,
+      purchasePrice: 100,
+      manualPrice: 120,
+      purchaseDate: '2026-01-01',
+    })
+    const hCash = baseHolding({
+      id: 'c1',
+      assetName: 'USD Cash',
+      assetType: 'CASH',
+      ticker: null,
+      quantity: 500,
+      purchasePrice: 1,
+      currentPrice: 1,
+      purchaseDate: '2026-01-01',
+    })
+    const marketDataMap = new Map([['AAPL', { change: 10 }]])
+    const histories = new Map([
+      ['MSFT', [{ date: '2026-01-10', price: 400 }, { date: '2026-01-11', price: 405 }]],
+    ])
+
+    const a = computePortfolioAnalytics(
+      [hManual, hCash],
+      { USD: 1 },
+      'USD',
+      marketDataMap,
+      histories
+    )
+
+    expect(a.dailyChange).toBe(0)
+    expect(a.history).toEqual([
+      { date: '2026-01-10', value: 1100 },
+      { date: '2026-01-11', value: 1100 },
+    ])
+  })
+
+  it('aggregates dividends and realized gain/loss into totalReturn', () => {
+    const h = baseHolding({
+      id: 'd1',
+      quantity: 5,
+      purchasePrice: 100,
+      currentPrice: 120,
+      transactions: [
+        { id: 't1', type: 'BUY', quantity: 10, price: 100, fees: 0, date: '2026-01-01' },
+        { id: 't2', type: 'SELL', quantity: 5, price: 120, fees: 0, date: '2026-02-01' },
+        { id: 't3', type: 'DIVIDEND', quantity: 0, price: 25, fees: 0, date: '2026-03-01' },
+      ],
+    })
+
+    const a = computePortfolioAnalytics([h], { USD: 1 }, 'USD')
+    expect(a.totalGainLoss).toBeCloseTo(100, 5) // 5 * (120 - 100)
+    expect(a.realizedGainLoss).toBeCloseTo(100, 5) // 5 * (120 - 100)
+    expect(a.totalDividends).toBeCloseTo(25, 5)
+    expect(a.totalReturn).toBeCloseTo(225, 5)
+  })
+})
+
+describe('buildBenchmarkComparison', () => {
+  it('normalizes portfolio and benchmark series to cumulative % return', () => {
+    const p = [
+      { date: '2026-01-01', value: 1000 },
+      { date: '2026-01-02', value: 1100 },
+    ]
+    const b = [
+      { date: '2026-01-01', price: 500 },
+      { date: '2026-01-02', price: 525 },
+    ]
+    const cmp = buildBenchmarkComparison(p, b)
+    expect(cmp).toEqual([
+      { date: '2026-01-01', portfolioPct: 0, benchmarkPct: 0 },
+      { date: '2026-01-02', portfolioPct: 10, benchmarkPct: 5 },
+    ])
   })
 })

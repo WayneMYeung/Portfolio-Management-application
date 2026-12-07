@@ -3,24 +3,33 @@
 import { useEffect, useState } from 'react'
 import { Plus, Edit2, Trash2, Briefcase, TrendingUp } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { convertCurrency } from '@/lib/currency'
 import type { Portfolio } from '@/types'
 import PortfolioModal from '@/components/PortfolioModal'
 
 export default function PortfoliosPage() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([])
+  const [fxRates, setFxRates] = useState<Record<string, number>>({ USD: 1 })
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingPortfolio, setEditingPortfolio] = useState<Portfolio | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
 
   const load = () => {
-    fetch('/api/portfolios')
-      .then(r => r.json())
-      .then(({ data }) => setPortfolios(data ?? []))
+    Promise.all([
+      fetch('/api/portfolios').then(r => r.json()),
+      fetch('/api/fx-rates?base=USD').then(r => r.json()).catch(() => ({ data: { rates: { USD: 1 } } })),
+    ])
+      .then(([pRes, fxRes]) => {
+        setPortfolios(pRes.data ?? [])
+        if (fxRes?.data?.rates) setFxRates(fxRes.data.rates)
+      })
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+  }, [])
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this portfolio and all its holdings?')) return
@@ -30,8 +39,14 @@ export default function PortfoliosPage() {
     setDeleting(null)
   }
 
-  const openCreate = () => { setEditingPortfolio(null); setModalOpen(true) }
-  const openEdit = (p: Portfolio) => { setEditingPortfolio(p); setModalOpen(true) }
+  const openCreate = () => {
+    setEditingPortfolio(null)
+    setModalOpen(true)
+  }
+  const openEdit = (p: Portfolio) => {
+    setEditingPortfolio(p)
+    setModalOpen(true)
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -61,7 +76,12 @@ export default function PortfoliosPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {portfolios.map(p => {
             const holdingCount = p.holdings?.length ?? 0
-            const totalValue = p.holdings?.reduce((sum, h) => sum + (h.quantity * ((h.manualPrice ?? h.currentPrice ?? h.purchasePrice))), 0) ?? 0
+            const totalValue =
+              p.holdings?.reduce((sum, h) => {
+                const price = h.manualPrice ?? h.currentPrice ?? h.purchasePrice
+                const val = h.quantity * price
+                return sum + convertCurrency(val, h.currency, p.baseCurrency, fxRates)
+              }, 0) ?? 0
 
             return (
               <div key={p.id} className="card p-5 group hover:shadow-md transition-shadow">
@@ -76,16 +96,26 @@ export default function PortfoliosPage() {
                     </div>
                   </div>
                   <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button onClick={() => openEdit(p)} className="btn-ghost p-1.5"><Edit2 className="w-4 h-4" /></button>
+                    <button onClick={() => openEdit(p)} className="btn-ghost p-1.5">
+                      <Edit2 className="w-4 h-4" />
+                    </button>
                     <button
                       onClick={() => handleDelete(p.id)}
                       disabled={deleting === p.id}
                       className="btn-ghost p-1.5 text-red-500 hover:text-red-600"
-                    ><Trash2 className="w-4 h-4" /></button>
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
                 <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Estimated Value</span>
+                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                      {formatCurrency(totalValue, p.baseCurrency)}
+                    </span>
+                  </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-500">Base Currency</span>
                     <span className="font-medium text-slate-700 dark:text-slate-300">{p.baseCurrency}</span>

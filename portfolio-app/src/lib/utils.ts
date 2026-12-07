@@ -33,9 +33,9 @@ export function formatNumber(value: number): string {
 }
 
 export function getGainLossColor(value: number): string {
-  if (value > 0) return 'text-green-500'
-  if (value < 0) return 'text-red-500'
-  return 'text-slate-500'
+  if (value > 0) return 'text-emerald-600 dark:text-emerald-400'
+  if (value < 0) return 'text-rose-600 dark:text-rose-400'
+  return 'text-slate-600 dark:text-slate-400'
 }
 
 export function getAssetTypeLabel(type: string): string {

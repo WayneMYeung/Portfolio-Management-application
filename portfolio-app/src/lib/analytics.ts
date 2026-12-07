@@ -1,8 +1,9 @@
 // src/lib/analytics.ts
-// Core portfolio analytics: value, gain/loss, allocation, volatility
+// Core portfolio analytics: value, gain/loss, dividends, realized P&L, allocation, volatility
 
 import type { Holding, HoldingWithAnalytics, PortfolioAnalytics } from '@/types'
 import { convertCurrency } from './fx-rates'
+import { computeHoldingPositionFromTransactions, getTransactionTotal } from './transactions'
 
 /**
  * Compute full portfolio analytics given holdings, FX rates, and base currency.
@@ -17,25 +18,43 @@ export function computePortfolioAnalytics(
   const active = holdings.filter(h => h.isActive)
 
   let totalDailyChangeBase = 0
+  let totalDividends = 0
+  let realizedGainLoss = 0
 
   // Compute per-holding analytics
   const withAnalytics: HoldingWithAnalytics[] = active.map(h => {
     const effectivePrice = h.manualPrice ?? h.currentPrice ?? h.purchasePrice
     const marketValue = h.quantity * effectivePrice
     const costBasis = h.quantity * h.purchasePrice
-    const gainLoss = marketValue - costBasis
-    const gainLossPct = costBasis > 0 ? (gainLoss / costBasis) * 100 : 0
 
     // Convert to base currency for portfolio-level aggregation
     const marketValueBase = convertCurrency(marketValue, h.currency, baseCurrency, fxRates)
     const costBasisBase = convertCurrency(costBasis, h.currency, baseCurrency, fxRates)
+    const gainLossBase = marketValueBase - costBasisBase
+    const gainLossPct = costBasisBase > 0 ? (gainLossBase / costBasisBase) * 100 : 0
 
-    // Calculate daily change
+    // Manual overrides are not driven by Yahoo intraday ticks
     const ticker = h.ticker?.toUpperCase()
-    const changePerUnit = (ticker && marketDataMap.get(ticker)?.change) || 0
+    const changePerUnit =
+      h.manualPrice == null && ticker ? marketDataMap.get(ticker)?.change ?? 0 : 0
     const dailyChangeHolding = h.quantity * changePerUnit
     const dailyChangeBase = convertCurrency(dailyChangeHolding, h.currency, baseCurrency, fxRates)
     totalDailyChangeBase += dailyChangeBase
+
+    let dividendsBase = 0
+    let realizedBase = 0
+    const txs = h.transactions ?? []
+    if (txs.length > 0) {
+      try {
+        const pos = computeHoldingPositionFromTransactions(txs, h.purchasePrice)
+        dividendsBase = convertCurrency(pos.totalDividends, h.currency, baseCurrency, fxRates)
+        realizedBase = convertCurrency(pos.realizedGainLoss, h.currency, baseCurrency, fxRates)
+      } catch {
+        // Ignore malformed legacy sequences when rendering analytics
+      }
+    }
+    totalDividends += dividendsBase
+    realizedGainLoss += realizedBase
 
     return {
       ...h,
@@ -43,9 +62,11 @@ export function computePortfolioAnalytics(
       marketValue,
       marketValueBase,
       costBasis: costBasisBase,
-      gainLoss: marketValueBase - costBasisBase,
+      gainLoss: gainLossBase,
       gainLossPct,
       allocationPct: 0, // set after total is known
+      dividendsBase,
+      realizedGainLossBase: realizedBase,
     }
   })
 
@@ -53,7 +74,9 @@ export function computePortfolioAnalytics(
   const totalCost = withAnalytics.reduce((sum, h) => sum + h.costBasis, 0)
   const totalGainLoss = totalValue - totalCost
   const totalGainLossPct = totalCost > 0 ? (totalGainLoss / totalCost) * 100 : 0
-  
+  const totalReturn = totalGainLoss + realizedGainLoss + totalDividends
+  const totalReturnPct = totalCost > 0 ? (totalReturn / totalCost) * 100 : 0
+
   const prevValue = totalValue - totalDailyChangeBase
   const dailyChangePct = prevValue > 0 ? (totalDailyChangeBase / prevValue) * 100 : 0
 
@@ -90,9 +113,8 @@ export function computePortfolioAnalytics(
     .slice(0, 10)
 
   // Concentration risk = largest single holding %
-  const concentrationRisk = withAnalytics.length > 0
-    ? Math.max(...withAnalytics.map(h => h.allocationPct))
-    : 0
+  const concentrationRisk =
+    withAnalytics.length > 0 ? Math.max(...withAnalytics.map(h => h.allocationPct)) : 0
 
   // Volatility - weighted average of individual volatilities
   let weightedVol = 0
@@ -107,35 +129,105 @@ export function computePortfolioAnalytics(
   }
   const volatility = totalWeight > 0 ? weightedVol / totalWeight : 0
 
-  // Compute historical value series by aggregating individual ticker histories
+  // Build unified date axis across all ticker histories (or a 30-day fallback for cash/manual portfolios)
+  const allDatesSet = new Set<string>()
+  for (const series of priceHistories.values()) {
+    for (const pt of series) {
+      allDatesSet.add(pt.date)
+    }
+  }
+  if (allDatesSet.size === 0 && withAnalytics.length > 0) {
+    const today = new Date()
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(today)
+      d.setDate(today.getDate() - i)
+      allDatesSet.add(d.toISOString().split('T')[0])
+    }
+  }
+  const sortedDates = Array.from(allDatesSet).sort((a, b) => a.localeCompare(b))
+
   const dateValueMap = new Map<string, number>()
-  
+  for (const dateStr of sortedDates) {
+    dateValueMap.set(dateStr, 0)
+  }
+
   for (const h of withAnalytics) {
-    if (!h.ticker) continue
-    const series = priceHistories.get(h.ticker.toUpperCase())
-    if (!series) continue
+    const transactions = h.transactions ?? []
+    const tickerSeries =
+      h.manualPrice == null && h.ticker ? priceHistories.get(h.ticker.toUpperCase()) : undefined
 
-    const transactions = (h as any).transactions as any[] || []
-
-    for (const point of series) {
-      const date = new Date(point.date)
-      const qtyAtDate = getQuantityAtDate(transactions, date)
-      if (qtyAtDate <= 0) continue
-
-      const valBase = convertCurrency(point.price * qtyAtDate, h.currency, baseCurrency, fxRates)
-      dateValueMap.set(point.date, (dateValueMap.get(point.date) ?? 0) + valBase)
+    if (tickerSeries && tickerSeries.length > 0) {
+      const priceByDate = new Map(tickerSeries.map(pt => [pt.date, pt.price]))
+      let lastPrice = tickerSeries[0].price
+      for (const dateStr of sortedDates) {
+        if (priceByDate.has(dateStr)) {
+          lastPrice = priceByDate.get(dateStr)!
+        } else if (dateStr < tickerSeries[0].date) {
+          continue
+        }
+        const qtyAtDate = getQuantityAtDate(transactions, h.quantity, h.purchaseDate, dateStr)
+        if (qtyAtDate <= 0) continue
+        const valBase = convertCurrency(lastPrice * qtyAtDate, h.currency, baseCurrency, fxRates)
+        dateValueMap.set(dateStr, (dateValueMap.get(dateStr) ?? 0) + valBase)
+      }
+    } else {
+      // Cash, time deposits, structured products, and manual-price holdings
+      for (const dateStr of sortedDates) {
+        const qtyAtDate = getQuantityAtDate(transactions, h.quantity, h.purchaseDate, dateStr)
+        if (qtyAtDate <= 0) continue
+        const valBase = convertCurrency(
+          h.effectivePrice * qtyAtDate,
+          h.currency,
+          baseCurrency,
+          fxRates
+        )
+        dateValueMap.set(dateStr, (dateValueMap.get(dateStr) ?? 0) + valBase)
+      }
     }
   }
 
-  const history = Array.from(dateValueMap.entries())
-    .map(([date, value]) => ({ date, value }))
-    .sort((a, b) => a.date.localeCompare(b.date))
+  const history = sortedDates
+    .map(date => ({ date, value: dateValueMap.get(date) ?? 0 }))
+    .filter(pt => pt.value > 0)
+
+  // Monthly dividend cash flows (YYYY-MM) and projected annual passive income
+  const monthlyDivMap = new Map<string, number>()
+  const oneYearAgo = new Date()
+  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
+  let projectedAnnualIncome = 0
+
+  for (const h of withAnalytics) {
+    let trailingDivBase = 0
+    for (const tx of h.transactions ?? []) {
+      if (tx.type !== 'DIVIDEND') continue
+      const d = new Date(tx.date)
+      const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      const divBase = convertCurrency(getTransactionTotal(tx), h.currency, baseCurrency, fxRates)
+      monthlyDivMap.set(monthKey, (monthlyDivMap.get(monthKey) ?? 0) + divBase)
+      if (d >= oneYearAgo) trailingDivBase += divBase
+    }
+
+    if (h.expectedApr != null && h.expectedApr > 0) {
+      projectedAnnualIncome += h.marketValueBase * (h.expectedApr / 100)
+    } else if (trailingDivBase > 0) {
+      projectedAnnualIncome += trailingDivBase
+    }
+  }
+
+  const monthlyDividends = Array.from(monthlyDivMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([month, amount]) => ({ month, amount }))
 
   return {
     totalValue,
     totalCost,
     totalGainLoss,
     totalGainLossPct,
+    totalDividends,
+    realizedGainLoss,
+    totalReturn,
+    totalReturnPct,
     dailyChange: totalDailyChangeBase,
     dailyChangePct,
     volatility,
@@ -145,17 +237,31 @@ export function computePortfolioAnalytics(
     currencyExposure,
     topHoldings,
     concentrationRisk,
+    monthlyDividends,
+    projectedAnnualIncome,
   }
 }
 
 /**
- * Calculates the total quantity of an asset at a specific point in time.
+ * Calculates the total quantity of an asset at the end of a specific YYYY-MM-DD date.
+ * Falls back to holding.quantity from purchaseDate onward when no transaction log exists.
  */
-function getQuantityAtDate(transactions: any[], date: Date): number {
+function getQuantityAtDate(
+  transactions: { type: string; quantity: number; date: string | Date }[],
+  fallbackQuantity: number,
+  purchaseDate: string | Date,
+  dateStr: string
+): number {
+  const targetEndMs = new Date(`${dateStr}T23:59:59.999Z`).getTime()
+  if (transactions.length === 0) {
+    const pDateStr = new Date(purchaseDate).toISOString().split('T')[0]
+    return dateStr >= pDateStr ? fallbackQuantity : 0
+  }
+
   let qty = 0
   for (const t of transactions) {
-    const tDate = new Date(t.date)
-    if (tDate <= date) {
+    const tDateMs = new Date(t.date).getTime()
+    if (tDateMs <= targetEndMs) {
       if (t.type === 'BUY') qty += t.quantity
       else if (t.type === 'SELL') qty -= t.quantity
     }
@@ -177,6 +283,7 @@ export function estimateVolatility(prices: number[]): number {
     }
   }
 
+  if (returns.length === 0) return 0
   const mean = returns.reduce((a, b) => a + b, 0) / returns.length
   const variance = returns.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / returns.length
   return Math.sqrt(variance) * Math.sqrt(252) * 100 // annualized %
@@ -192,4 +299,39 @@ function formatAssetType(type: string): string {
     TIME_DEPOSIT: 'Time Deposits',
   }
   return map[type] ?? type
+}
+
+/**
+ * Aligns portfolio historical values and benchmark prices on overlapping dates,
+ * normalizing both series to cumulative % return from the first overlapping point.
+ */
+export function buildBenchmarkComparison(
+  portfolioHistory: { date: string; value: number }[],
+  benchmarkHistory: { date: string; price: number }[]
+): { date: string; portfolioPct: number; benchmarkPct: number }[] {
+  if (portfolioHistory.length === 0 || benchmarkHistory.length === 0) return []
+
+  const benchMap = new Map(benchmarkHistory.map(pt => [pt.date, pt.price]))
+  const aligned: { date: string; pVal: number; bPrice: number }[] = []
+
+  let lastBench: number | null = null
+  for (const pt of portfolioHistory) {
+    if (benchMap.has(pt.date)) {
+      lastBench = benchMap.get(pt.date)!
+    }
+    if (lastBench !== null && lastBench > 0 && pt.value > 0) {
+      aligned.push({ date: pt.date, pVal: pt.value, bPrice: lastBench })
+    }
+  }
+
+  if (aligned.length === 0) return []
+
+  const p0 = aligned[0].pVal
+  const b0 = aligned[0].bPrice
+
+  return aligned.map(pt => ({
+    date: pt.date,
+    portfolioPct: ((pt.pVal - p0) / p0) * 100,
+    benchmarkPct: ((pt.bPrice - b0) / b0) * 100,
+  }))
 }

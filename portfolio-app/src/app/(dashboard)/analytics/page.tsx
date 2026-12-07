@@ -1,9 +1,9 @@
 'use client'
 // src/app/(dashboard)/analytics/page.tsx
-import { useEffect, useState } from 'react'
-import { BarChart3, AlertTriangle, TrendingUp, PieChart, DollarSign } from 'lucide-react'
-import { formatCurrency, formatPct, getGainLossColor, CHART_COLORS } from '@/lib/utils'
-import type { Portfolio, PortfolioAnalytics } from '@/types'
+import { useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, TrendingUp, PieChart, DollarSign } from 'lucide-react'
+import { formatCurrency, formatPct, getGainLossColor, CHART_COLORS, CURRENCIES } from '@/lib/utils'
+import type { Currency, Portfolio, PortfolioAnalytics } from '@/types'
 import AllocationChart from '@/components/charts/AllocationChart'
 import CurrencyExposureChart from '@/components/charts/CurrencyExposureChart'
 import PortfolioSelector from '@/components/PortfolioSelector'
@@ -12,61 +12,121 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell
 } from 'recharts'
 
+const STAT_TEXT_COLORS = {
+  blue: 'text-blue-600 dark:text-blue-400',
+  green: 'text-green-600 dark:text-green-400',
+  red: 'text-red-600 dark:text-red-400',
+  purple: 'text-purple-600 dark:text-purple-400',
+  amber: 'text-amber-600 dark:text-amber-400',
+} as const
+
 export default function AnalyticsPage() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [displayCurrency, setDisplayCurrency] = useState<Currency>('USD')
   const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch('/api/portfolios').then(r => r.json()).then(({ data }) => {
-      setPortfolios(data ?? [])
-      if (data?.[0]) setSelectedId(data[0].id)
-    }).finally(() => setLoading(false))
+    fetch('/api/portfolios')
+      .then(r => r.json())
+      .then(({ data }) => {
+        const list: Portfolio[] = data ?? []
+        setPortfolios(list)
+        if (list.length > 1) {
+          setSelectedId('all')
+          setDisplayCurrency(list[0].baseCurrency)
+        } else if (list[0]) {
+          setSelectedId(list[0].id)
+          setDisplayCurrency(list[0].baseCurrency)
+        }
+      })
+      .finally(() => setLoading(false))
   }, [])
 
-  useEffect(() => {
+  const loadAnalytics = useCallback(() => {
     if (!selectedId) return
-    fetch(`/api/analytics/${selectedId}`)
+    const query = selectedId === 'all' ? `?baseCurrency=${displayCurrency}` : ''
+    fetch(`/api/analytics/${selectedId}${query}`)
       .then(r => r.json())
       .then(({ data }) => setAnalytics(data))
-  }, [selectedId])
+  }, [selectedId, displayCurrency])
+
+  useEffect(() => {
+    loadAnalytics()
+  }, [loadAnalytics])
+
+  useEffect(() => {
+    const handler = () => loadAnalytics()
+    window.addEventListener('wealthapp:prices-refreshed', handler)
+    return () => window.removeEventListener('wealthapp:prices-refreshed', handler)
+  }, [loadAnalytics])
 
   const selectedPortfolio = portfolios.find(p => p.id === selectedId)
-  const currency = selectedPortfolio?.baseCurrency ?? 'USD'
+  const currency = selectedId === 'all' ? displayCurrency : selectedPortfolio?.baseCurrency ?? 'USD'
 
   // Prepare bar chart data for top holdings
-  const barData = analytics?.topHoldings.slice(0, 10).map(h => ({
-    name: h.ticker ?? h.assetName.slice(0, 12),
-    value: h.marketValueBase,
-    gainLossPct: h.gainLossPct,
-  })) ?? []
+  const barData =
+    analytics?.topHoldings.slice(0, 10).map(h => ({
+      name: h.ticker ?? h.assetName.slice(0, 12),
+      fullName: h.assetName,
+      value: h.marketValueBase,
+      allocationPct: h.allocationPct,
+      gainLossPct: h.gainLossPct,
+    })) ?? []
+
+  if (loading) {
+    return <div className="p-8 text-center text-slate-500 animate-pulse">Loading Analytics...</div>
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Analytics</h1>
-          <p className="text-sm text-slate-500">Deep portfolio analysis</p>
+          <p className="text-sm text-slate-500">
+            {selectedId === 'all' ? 'Consolidated multi-portfolio analysis' : 'Deep portfolio analysis'}
+          </p>
         </div>
-        <PortfolioSelector portfolios={portfolios} selectedId={selectedId} onChange={setSelectedId} />
+        <div className="flex items-center gap-2">
+          <PortfolioSelector
+            portfolios={portfolios}
+            selectedId={selectedId}
+            onChange={setSelectedId}
+            includeAllOption
+          />
+          {selectedId === 'all' && (
+            <select
+              className="input w-auto bg-white dark:bg-slate-900 font-medium"
+              value={displayCurrency}
+              onChange={e => setDisplayCurrency(e.target.value as Currency)}
+            >
+              {CURRENCIES.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
       {!analytics ? (
-        <div className="flex items-center justify-center h-48 text-slate-400">Select a portfolio to view analytics</div>
+        <div className="flex items-center justify-center h-48 text-slate-400">
+          Select a portfolio to view analytics
+        </div>
       ) : (
         <>
           {/* Summary Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             {[
-              { label: 'Total Value', value: formatCurrency(analytics.totalValue, currency), icon: DollarSign, color: 'blue' },
-              { label: 'Total Return', value: formatPct(analytics.totalGainLossPct), icon: TrendingUp, color: analytics.totalGainLoss >= 0 ? 'green' : 'red' },
-              { label: 'Positions', value: String(analytics.holdings.length), icon: PieChart, color: 'purple' },
-              { label: 'Concentration', value: `${analytics.concentrationRisk.toFixed(1)}%`, icon: AlertTriangle, color: analytics.concentrationRisk > 30 ? 'amber' : 'green' },
-            ].map(({ label, value, icon: Icon, color }) => (
+              { label: 'Total Value', value: formatCurrency(analytics.totalValue, currency), icon: DollarSign, color: 'blue' as const },
+              { label: 'Total Return', value: formatPct(analytics.totalReturnPct), icon: TrendingUp, color: (analytics.totalReturn >= 0 ? 'green' : 'red') as 'green' | 'red' },
+              { label: 'Dividends', value: formatCurrency(analytics.totalDividends, currency), icon: DollarSign, color: 'blue' as const },
+              { label: 'Positions', value: String(analytics.holdings.length), icon: PieChart, color: 'purple' as const },
+              { label: 'Concentration', value: `${analytics.concentrationRisk.toFixed(1)}%`, icon: AlertTriangle, color: (analytics.concentrationRisk > 30 ? 'amber' : 'green') as 'amber' | 'green' },
+            ].map(({ label, value, color }) => (
               <div key={label} className="card p-4">
                 <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">{label}</p>
-                <p className={`text-xl font-bold mt-1 text-${color}-600 dark:text-${color}-400`}>{value}</p>
+                <p className={`text-xl font-bold mt-1 ${STAT_TEXT_COLORS[color]}`}>{value}</p>
               </div>
             ))}
           </div>
@@ -113,12 +173,37 @@ export default function AnalyticsPage() {
             <div className="card-body">
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={barData} margin={{ left: 10 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.1)" />
-                  <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} tickFormatter={v => `${(v/1000).toFixed(0)}k`} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} />
+                  <YAxis tick={{ fontSize: 12, fill: '#94a3b8' }} tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
                   <Tooltip
-                    formatter={(v: any) => formatCurrency(v, currency)}
-                    contentStyle={{ backgroundColor: 'rgba(15,23,42,0.95)', border: '1px solid rgba(148,163,184,0.2)', borderRadius: '8px', color: '#f1f5f9' }}
+                    cursor={{ fill: 'rgba(148,163,184,0.12)' }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null
+                      const item = payload[0].payload as {
+                        name: string
+                        fullName: string
+                        value: number
+                        allocationPct: number
+                        gainLossPct: number
+                      }
+                      return (
+                        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl px-3 py-2.5 text-xs">
+                          <p className="font-bold text-slate-900 dark:text-white">{item.fullName}</p>
+                          <p className="text-sm font-bold text-blue-600 dark:text-blue-400 mt-0.5 tabular-nums">
+                            {formatCurrency(item.value, currency)}
+                          </p>
+                          <p className="text-slate-600 dark:text-slate-300 mt-0.5">
+                            Weight: <span className="font-semibold text-slate-900 dark:text-white">{item.allocationPct.toFixed(1)}%</span>
+                            {' · '}
+                            Return:{' '}
+                            <span className={`font-semibold ${getGainLossColor(item.gainLossPct)}`}>
+                              {formatPct(item.gainLossPct)}
+                            </span>
+                          </p>
+                        </div>
+                      )
+                    }}
                   />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                     {barData.map((_, i) => (
@@ -129,6 +214,123 @@ export default function AnalyticsPage() {
               </ResponsiveContainer>
             </div>
           </div>
+
+          {/* Income, Dividends & Maturities */}
+          {(() => {
+            const monthlyDivs = analytics.monthlyDividends ?? []
+            const maturingHoldings = analytics.holdings
+              .filter(h => h.maturityDate)
+              .sort((a, b) => new Date(a.maturityDate!).getTime() - new Date(b.maturityDate!).getTime())
+            const projectedIncome = analytics.projectedAnnualIncome ?? 0
+            const portfolioYield = analytics.totalValue > 0 ? (projectedIncome / analytics.totalValue) * 100 : 0
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="card">
+                  <div className="card-header flex items-center justify-between">
+                    <div>
+                      <h2 className="font-semibold text-slate-800 dark:text-slate-200">
+                        Monthly Dividend Income ({currency})
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Projected Annual Income: <span className="font-semibold text-slate-800 dark:text-slate-200">{formatCurrency(projectedIncome, currency)}</span> ({portfolioYield.toFixed(2)}% yield)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="card-body">
+                    {monthlyDivs.length === 0 ? (
+                      <div className="h-[220px] flex items-center justify-center text-sm text-slate-400">
+                        Log DIVIDEND transactions to track monthly passive income.
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height={220}>
+                        <BarChart data={monthlyDivs}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
+                          <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                          <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                          <Tooltip
+                            cursor={{ fill: 'rgba(148,163,184,0.12)' }}
+                            content={({ active, payload }) => {
+                              if (!active || !payload || payload.length === 0) return null
+                              const pt = payload[0].payload as { month: string; amount: number }
+                              return (
+                                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl px-3 py-2 text-xs">
+                                  <p className="font-bold text-slate-900 dark:text-white">{pt.month}</p>
+                                  <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                                    {formatCurrency(pt.amount, currency)}
+                                  </p>
+                                </div>
+                              )
+                            }}
+                          />
+                          <Bar dataKey="amount" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="card-header">
+                    <h2 className="font-semibold text-slate-800 dark:text-slate-200">
+                      Upcoming Maturities & Fixed-Income Yield
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Time deposits, structured notes, and holdings with maturity dates.
+                    </p>
+                  </div>
+                  <div className="card-body">
+                    {maturingHoldings.length === 0 ? (
+                      <div className="h-[220px] flex items-center justify-center text-sm text-slate-400 text-center">
+                        Add a Maturity Date or Expected APR when editing a Time Deposit or Structured Product.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 max-h-[220px] overflow-y-auto">
+                        {maturingHoldings.map(h => {
+                          const daysLeft = Math.ceil(
+                            (new Date(h.maturityDate!).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                          )
+                          const soon = daysLeft <= 30
+                          return (
+                            <div
+                              key={h.id}
+                              className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                  {h.assetName}
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  Matures {new Date(h.maturityDate!).toLocaleDateString()}
+                                  {h.expectedApr != null ? ` · ${h.expectedApr}% APR` : ''}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <p className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                                  {formatCurrency(h.marketValueBase, currency)}
+                                </p>
+                                <span
+                                  className={`text-[11px] font-semibold ${
+                                    daysLeft < 0
+                                      ? 'text-rose-600 dark:text-rose-400'
+                                      : soon
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : 'text-emerald-600 dark:text-emerald-400'
+                                  }`}
+                                >
+                                  {daysLeft < 0 ? 'Matured' : `${daysLeft}d left`}
+                                </span>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
 
           {/* Detailed Holdings Table */}
           <div className="card overflow-hidden">
@@ -142,12 +344,12 @@ export default function AnalyticsPage() {
                     <th>Asset</th>
                     <th className="text-right">Value ({currency})</th>
                     <th className="text-right">Allocation</th>
-                    <th className="text-right">Gain/Loss</th>
+                    <th className="text-right">Unrealized P&L</th>
                     <th className="text-right">Return %</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {analytics.holdings
+                  {[...analytics.holdings]
                     .sort((a, b) => b.marketValueBase - a.marketValueBase)
                     .map(h => (
                       <tr key={h.id}>
@@ -180,7 +382,7 @@ export default function AnalyticsPage() {
           </div>
 
           {/* AI Insights */}
-          {selectedId && <AiInsightsPanel portfolioId={selectedId} />}
+          {selectedId && <AiInsightsPanel portfolioId={selectedId} baseCurrency={currency} />}
         </>
       )}
     </div>
