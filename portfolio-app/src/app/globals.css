@@ -72,7 +72,7 @@
   }
 
   .modal-overlay {
-    @apply fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm;
+    @apply fixed inset-0 !m-0 z-[100] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm;
   }
   .modal-container {
     @apply relative w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-6 text-slate-900 dark:text-slate-100;
@@ -84,9 +84,12 @@
   .badge-stock { @apply bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300; }
   .badge-etf { @apply bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300; }
   .badge-cash { @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300; }
+  .badge-fixed_income { @apply bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300; }
+  .badge-wealth_insurance { @apply bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300; }
   .badge-crypto { @apply bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300; }
   .badge-structured { @apply bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300; }
-  .badge-time_deposit { @apply bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300; }
+  .badge-time_deposit { @apply bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300; }
+  .badge-derivative { @apply bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300; }
 
   .table { @apply w-full text-sm border-collapse; }
   .table thead tr { @apply border-b border-slate-200 dark:border-slate-800; }

@@ -40,8 +40,15 @@ export function getGainLossColor(value: number): string {
 
 export function getAssetTypeLabel(type: string): string {
   const labels: Record<string, string> = {
-    STOCK: 'Stock', ETF: 'ETF', CASH: 'Cash',
-    CRYPTO: 'Crypto', STRUCTURED: 'Structured', TIME_DEPOSIT: 'Time Deposit',
+    STOCK: 'Stock',
+    ETF: 'ETF',
+    CASH: 'Cash',
+    FIXED_INCOME: 'Fixed Income',
+    WEALTH_INSURANCE: 'Wealth Insurance',
+    CRYPTO: 'Crypto',
+    STRUCTURED: 'Structured',
+    TIME_DEPOSIT: 'Time Deposit',
+    DERIVATIVE: 'Derivative',
   }
   return labels[type] ?? type
 }
@@ -50,9 +57,12 @@ export const ASSET_TYPE_COLORS: Record<string, string> = {
   STOCK: '#3b82f6',
   ETF: '#8b5cf6',
   CASH: '#22c55e',
+  FIXED_INCOME: '#06b6d4',
+  WEALTH_INSURANCE: '#14b8a6',
   CRYPTO: '#f59e0b',
   STRUCTURED: '#ec4899',
-  TIME_DEPOSIT: '#06b6d4',
+  TIME_DEPOSIT: '#0ea5e9',
+  DERIVATIVE: '#f43f5e',
 }
 
 export const CHART_COLORS = [
@@ -60,5 +70,15 @@ export const CHART_COLORS = [
   '#ec4899', '#06b6d4', '#ef4444', '#84cc16',
 ]
 
-export const CURRENCIES = ['USD', 'HKD', 'TWD', 'CNY', 'EUR', 'GBP', 'JPY', 'SGD']
-export const ASSET_TYPES = ['STOCK', 'ETF', 'CASH', 'CRYPTO', 'STRUCTURED', 'TIME_DEPOSIT']
+export const CURRENCIES = ['USD', 'HKD', 'CAD', 'TWD', 'CNY', 'EUR', 'GBP', 'JPY', 'SGD']
+export const ASSET_TYPES = [
+  'CASH',
+  'TIME_DEPOSIT',
+  'FIXED_INCOME',
+  'WEALTH_INSURANCE',
+  'STOCK',
+  'ETF',
+  'STRUCTURED',
+  'CRYPTO',
+  'DERIVATIVE',
+]

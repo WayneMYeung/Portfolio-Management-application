@@ -86,7 +86,7 @@ export async function getFxRates(base: Currency = 'USD'): Promise<FxRates> {
   // Hardcoded fallback rates (approximate)
   return {
     base: 'USD',
-    rates: { USD: 1, HKD: 7.82, TWD: 32.1, CNY: 7.24, EUR: 0.92, GBP: 0.79, JPY: 157, SGD: 1.35 },
+    rates: { USD: 1, HKD: 7.82, CAD: 1.39, TWD: 32.1, CNY: 7.24, EUR: 0.92, GBP: 0.79, JPY: 157, SGD: 1.35 },
     timestamp: Date.now(),
   }
 }

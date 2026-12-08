@@ -6,6 +6,8 @@ import { formatCurrency, formatPct, getGainLossColor, CHART_COLORS, CURRENCIES }
 import type { Currency, Portfolio, PortfolioAnalytics } from '@/types'
 import AllocationChart from '@/components/charts/AllocationChart'
 import CurrencyExposureChart from '@/components/charts/CurrencyExposureChart'
+import RiskBreakdownGrid from '@/components/charts/RiskBreakdownGrid'
+import RiskReturnProfileChart from '@/components/charts/RiskReturnProfileChart'
 import PortfolioSelector from '@/components/PortfolioSelector'
 import AiInsightsPanel from '@/components/AiInsightsPanel'
 import {
@@ -46,11 +48,18 @@ export default function AnalyticsPage() {
 
   const loadAnalytics = useCallback(() => {
     if (!selectedId) return
-    const query = selectedId === 'all' ? `?baseCurrency=${displayCurrency}` : ''
-    fetch(`/api/analytics/${selectedId}${query}`)
+    fetch(`/api/analytics/${selectedId}?baseCurrency=${displayCurrency}`)
       .then(r => r.json())
       .then(({ data }) => setAnalytics(data))
   }, [selectedId, displayCurrency])
+
+  const handlePortfolioChange = (nextId: string) => {
+    setSelectedId(nextId)
+    if (nextId !== 'all') {
+      const target = portfolios.find(p => p.id === nextId)
+      if (target) setDisplayCurrency(target.baseCurrency)
+    }
+  }
 
   useEffect(() => {
     loadAnalytics()
@@ -63,7 +72,7 @@ export default function AnalyticsPage() {
   }, [loadAnalytics])
 
   const selectedPortfolio = portfolios.find(p => p.id === selectedId)
-  const currency = selectedId === 'all' ? displayCurrency : selectedPortfolio?.baseCurrency ?? 'USD'
+  const currency = displayCurrency
 
   // Prepare bar chart data for top holdings
   const barData =
@@ -92,20 +101,19 @@ export default function AnalyticsPage() {
           <PortfolioSelector
             portfolios={portfolios}
             selectedId={selectedId}
-            onChange={setSelectedId}
+            onChange={handlePortfolioChange}
             includeAllOption
           />
-          {selectedId === 'all' && (
-            <select
-              className="input w-auto bg-white dark:bg-slate-900 font-medium"
-              value={displayCurrency}
-              onChange={e => setDisplayCurrency(e.target.value as Currency)}
-            >
-              {CURRENCIES.map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          )}
+          <select
+            className="input w-auto bg-white dark:bg-slate-900 font-medium"
+            value={displayCurrency}
+            onChange={e => setDisplayCurrency(e.target.value as Currency)}
+            aria-label="Display currency"
+          >
+            {CURRENCIES.map(c => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -116,20 +124,82 @@ export default function AnalyticsPage() {
       ) : (
         <>
           {/* Summary Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            {[
-              { label: 'Total Value', value: formatCurrency(analytics.totalValue, currency), icon: DollarSign, color: 'blue' as const },
-              { label: 'Total Return', value: formatPct(analytics.totalReturnPct), icon: TrendingUp, color: (analytics.totalReturn >= 0 ? 'green' : 'red') as 'green' | 'red' },
-              { label: 'Dividends', value: formatCurrency(analytics.totalDividends, currency), icon: DollarSign, color: 'blue' as const },
-              { label: 'Positions', value: String(analytics.holdings.length), icon: PieChart, color: 'purple' as const },
-              { label: 'Concentration', value: `${analytics.concentrationRisk.toFixed(1)}%`, icon: AlertTriangle, color: (analytics.concentrationRisk > 30 ? 'amber' : 'green') as 'amber' | 'green' },
-            ].map(({ label, value, color }) => (
-              <div key={label} className="card p-4">
-                <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">{label}</p>
-                <p className={`text-xl font-bold mt-1 ${STAT_TEXT_COLORS[color]}`}>{value}</p>
+          {(() => {
+            const statItems = [
+              {
+                label: 'Total Value',
+                value: formatCurrency(analytics.totalValue, currency),
+                icon: DollarSign,
+                iconBg: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
+                color: 'blue' as const,
+              },
+              {
+                label: 'Total Return',
+                value: formatPct(analytics.totalReturnPct),
+                icon: TrendingUp,
+                iconBg:
+                  analytics.totalReturn >= 0
+                    ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
+                    : 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
+                color: (analytics.totalReturn >= 0 ? 'green' : 'red') as 'green' | 'red',
+              },
+              {
+                label: 'Dividends',
+                value: formatCurrency(analytics.totalDividends, currency),
+                icon: DollarSign,
+                iconBg: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
+                color: 'blue' as const,
+              },
+              {
+                label: 'Positions',
+                value: String(analytics.holdings.length),
+                icon: PieChart,
+                iconBg: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
+                color: 'purple' as const,
+              },
+              {
+                label: 'Concentration',
+                value: `${analytics.concentrationRisk.toFixed(1)}%`,
+                icon: AlertTriangle,
+                iconBg:
+                  analytics.concentrationRisk > 30
+                    ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+                    : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
+                color: (analytics.concentrationRisk > 30 ? 'amber' : 'green') as 'amber' | 'green',
+              },
+            ]
+
+            const maxValLen = Math.max(...statItems.map(item => item.value.length))
+            const unifiedValueSize =
+              maxValLen > 14
+                ? 'text-[17px] 2xl:text-xl'
+                : maxValLen > 11
+                ? 'text-lg 2xl:text-xl'
+                : 'text-xl'
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                {statItems.map(({ label, value, icon: Icon, iconBg, color }) => (
+                  <div key={label} className="card p-4 flex flex-col">
+                    <div className="h-8 flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        {label}
+                      </p>
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <p
+                      title={value}
+                      className={`${unifiedValueSize} font-bold mt-2.5 tabular-nums tracking-tight leading-tight break-words ${STAT_TEXT_COLORS[color]}`}
+                    >
+                      {value}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            )
+          })()}
 
           {/* Concentration Risk Alert */}
           {analytics.concentrationRisk > 30 && (
@@ -144,6 +214,13 @@ export default function AnalyticsPage() {
               </div>
             </div>
           )}
+
+          {/* Risk vs. Return & 5-Factor Profile */}
+          <RiskReturnProfileChart
+            holdings={analytics.holdings}
+            currency={currency}
+            portfolioId={selectedId}
+          />
 
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -160,10 +237,13 @@ export default function AnalyticsPage() {
                 <h2 className="font-semibold text-slate-800 dark:text-slate-200">Currency Exposure</h2>
               </div>
               <div className="card-body">
-                <CurrencyExposureChart data={analytics.currencyExposure} />
+                <CurrencyExposureChart data={analytics.currencyExposure} currency={currency} />
               </div>
             </div>
           </div>
+
+          {/* Entity, Domicile & Personal Risk Tier Breakdowns */}
+          <RiskBreakdownGrid analytics={analytics} currency={currency} />
 
           {/* Holdings Performance Bar Chart */}
           <div className="card">

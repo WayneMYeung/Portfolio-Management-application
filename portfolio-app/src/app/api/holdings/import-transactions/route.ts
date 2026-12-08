@@ -11,7 +11,19 @@ const ImportTxRowSchema = z
     date: z.string().datetime().or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
     assetName: z.string().min(1).max(200),
     ticker: z.string().max(20).nullable().optional(),
-    assetType: z.enum(['STOCK', 'ETF', 'CASH', 'CRYPTO', 'STRUCTURED', 'TIME_DEPOSIT']).default('STOCK'),
+    assetType: z
+      .enum([
+        'STOCK',
+        'ETF',
+        'CASH',
+        'FIXED_INCOME',
+        'WEALTH_INSURANCE',
+        'CRYPTO',
+        'STRUCTURED',
+        'TIME_DEPOSIT',
+        'DERIVATIVE',
+      ])
+      .default('STOCK'),
     type: z.enum(['BUY', 'SELL', 'DIVIDEND']),
     quantity: z.number().nonnegative().default(0),
     price: z.number().nonnegative(),

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Briefcase, BarChart3, TrendingUp,
-  Settings, TrendingDown, Menu, X, Target
+  Settings, TrendingDown, Menu, X, Target, Globe
 } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
@@ -13,8 +13,9 @@ const navItems = [
   { href: '/dashboard',   label: 'Dashboard',   icon: LayoutDashboard },
   { href: '/portfolios',  label: 'Portfolios',  icon: Briefcase },
   { href: '/holdings',    label: 'Holdings',    icon: TrendingUp },
-  { href: '/analytics',   label: 'Analytics',   icon: BarChart3 },
-  { href: '/strategies',  label: 'Strategy Lab',icon: Target },
+  { href: '/analytics',   label: 'Analytics',    icon: BarChart3 },
+  { href: '/macro',       label: 'Macro Radar',  icon: Globe },
+  { href: '/strategies',  label: 'Strategy Lab', icon: Target },
   { href: '/settings',    label: 'Settings',    icon: Settings },
 ]
 

@@ -10,7 +10,8 @@ import {
   ReferenceLine,
   Cell
 } from 'recharts'
-import { formatCurrency, formatPct } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
+import { buildSymmetricPercentTicks } from '@/lib/chart-ticks'
 
 interface DriftChartProps {
   data: DriftItem[]
@@ -40,8 +41,8 @@ export default function DriftChart({ data, currency }: DriftChartProps) {
     return <div className="h-64 flex items-center justify-center text-slate-400">No drift data available</div>
   }
 
-  // Find max absolute drift to keep x-axis balanced
-  const maxDrift = Math.max(...data.map(d => Math.abs(d.driftPct)), 5) // at least 5%
+  const maxDrift = Math.max(...data.map(d => Math.abs(d.driftPct)), 5)
+  const { domain, ticks } = buildSymmetricPercentTicks(maxDrift)
 
   return (
     <div className="h-[400px] w-full">
@@ -52,11 +53,12 @@ export default function DriftChart({ data, currency }: DriftChartProps) {
           margin={{ top: 20, right: 30, left: 40, bottom: 5 }}
         >
           <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#334155" opacity={0.2} />
-          <XAxis 
-            type="number" 
-            domain={[-maxDrift, maxDrift]} 
-            tickFormatter={(val) => `${val}%`}
-            stroke="#64748b" 
+          <XAxis
+            type="number"
+            domain={domain}
+            ticks={ticks}
+            tickFormatter={(val) => `${Math.round(val)}%`}
+            stroke="#64748b"
             fontSize={12}
           />
           <YAxis 

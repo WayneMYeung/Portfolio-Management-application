@@ -5,6 +5,7 @@ import { X, Plus, Trash2, Save } from 'lucide-react'
 import { ASSET_TYPES, getAssetTypeLabel } from '@/lib/utils'
 import { StrategyEvaluator } from '@/lib/strategy-evaluator'
 import type { AssetType, InvestmentStrategy, StrategyBucket, StrategyLeaf } from '@/types'
+import ModalPortal from '../ModalPortal'
 
 interface EditableLeaf {
   id: string
@@ -150,7 +151,8 @@ export default function StrategyEditorModal({
   }
 
   return (
-    <div className="modal-overlay">
+    <ModalPortal>
+      <div className="modal-overlay">
       <div className="modal-container max-w-3xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -230,6 +232,7 @@ export default function StrategyEditorModal({
                       step="0.1"
                       min="0"
                       max="100"
+                      onWheel={e => e.currentTarget.blur()}
                       className="input text-sm"
                       required
                       value={leaf.weightPct}
@@ -307,6 +310,7 @@ export default function StrategyEditorModal({
           </div>
         </form>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   )
 }

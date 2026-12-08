@@ -30,6 +30,7 @@ model Portfolio {
   ownerName    String
   baseCurrency String   @default("USD") // USD, HKD, TWD, CNY
   description  String?
+  entity       String?  // Default custodian/institution (e.g. IBKR, RBC, HSBC)
   alertConfig  String?  // Optional JSON overrides: { concentrationPct, driftPct, drawdownPct, maturityDays }
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -63,7 +64,7 @@ model Holding {
   id            String   @id @default(cuid())
   assetName     String
   ticker        String?  // Optional - structured products may not have one
-  assetType     String   // STOCK | ETF | CASH | CRYPTO | STRUCTURED | TIME_DEPOSIT
+  assetType     String   // STOCK | ETF | CASH | FIXED_INCOME | WEALTH_INSURANCE | CRYPTO | STRUCTURED | TIME_DEPOSIT | DERIVATIVE
   quantity      Float
   purchasePrice Float
   currency      String   @default("USD")
@@ -71,6 +72,9 @@ model Holding {
   currentPrice  Float?   // Can be null if not yet fetched
   manualPrice   Float?   // Manual override - takes precedence over auto-fetched
   notes            String?
+  entity           String?  // Optional custodian override (falls back to portfolio.entity)
+  domicile         String?  // Geographical/domicile exposure (e.g. United States, Hong Kong, Canada)
+  riskLevel        Int?     // 1 (Cash) - 5 (Derivatives)
   strategyBucketId String?  // Optional manual override for Strategy Lab leaf assignment
   maturityDate     DateTime? // Optional maturity date for TIME_DEPOSIT / STRUCTURED products
   expectedApr      Float?   // Optional expected annual yield / coupon (%)

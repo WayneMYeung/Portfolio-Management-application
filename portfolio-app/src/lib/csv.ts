@@ -7,9 +7,12 @@ const VALID_ASSET_TYPES = new Set<AssetType>([
   'STOCK',
   'ETF',
   'CASH',
+  'FIXED_INCOME',
+  'WEALTH_INSURANCE',
   'CRYPTO',
   'STRUCTURED',
   'TIME_DEPOSIT',
+  'DERIVATIVE',
 ])
 
 export function escapeCsvCell(value: string | number | null | undefined): string {

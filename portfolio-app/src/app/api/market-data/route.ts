@@ -1,11 +1,12 @@
 // src/app/api/market-data/route.ts
-// Fetches current prices and refreshes holdings in DB
+// Fetches current prices, searches multi-exchange tickers, and refreshes holdings in DB
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { refreshHoldingsPrices } from '@/lib/refresh-market-prices'
+import { fetchMarketPrice, searchYahooTickers } from '@/lib/market-data'
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -14,7 +15,6 @@ export async function POST(req: NextRequest) {
   const userId = (session.user as any).id
   const { portfolioId } = await req.json()
 
-  // Get all holdings with tickers for this user
   const holdings = await prisma.holding.findMany({
     where: {
       isActive: true,
@@ -30,17 +30,27 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ data: { updated, prices } })
 }
 
-// GET - fetch price for a single ticker (used in UI)
+// GET - fetch price for a single ticker (with multi-exchange search fallback) or ?search=...
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions)
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(req.url)
+  const search = searchParams.get('search')
+  if (search) {
+    const suggestions = await searchYahooTickers(search)
+    return NextResponse.json({ data: suggestions })
+  }
+
   const ticker = searchParams.get('ticker')
   if (!ticker) return NextResponse.json({ error: 'ticker required' }, { status: 400 })
 
-  const { fetchMarketPrice } = await import('@/lib/market-data')
   const price = await fetchMarketPrice(ticker)
+  if (price) {
+    return NextResponse.json({ data: price, suggestions: [] })
+  }
 
-  return NextResponse.json({ data: price })
+  // Fallback: search Yahoo across global exchanges (e.g., CSPX -> CSPX.L on LSE)
+  const suggestions = await searchYahooTickers(ticker)
+  return NextResponse.json({ data: null, suggestions })
 }

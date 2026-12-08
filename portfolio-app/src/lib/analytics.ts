@@ -3,6 +3,7 @@
 
 import type { Holding, HoldingWithAnalytics, PortfolioAnalytics } from '@/types'
 import { convertCurrency } from './fx-rates'
+import { getRiskLevelLabel, inferDomicile, inferRiskLevel } from './classification'
 import {
   computeHoldingPositionFromTransactions,
   computeTaxYearBreakdown,
@@ -60,6 +61,12 @@ export function computePortfolioAnalytics(
     totalDividends += dividendsBase
     realizedGainLoss += realizedBase
 
+    const effectiveEntity = h.entity?.trim() || 'Unassigned'
+    const effectiveDomicile =
+      h.domicile?.trim() || inferDomicile(h.ticker, h.currency, h.assetName)
+    const effectiveRiskLevel =
+      h.riskLevel ?? inferRiskLevel(h.assetType, h.ticker, h.assetName)
+
     return {
       ...h,
       effectivePrice,
@@ -71,6 +78,9 @@ export function computePortfolioAnalytics(
       allocationPct: 0, // set after total is known
       dividendsBase,
       realizedGainLossBase: realizedBase,
+      effectiveEntity,
+      effectiveDomicile,
+      effectiveRiskLevel,
     }
   })
 
@@ -110,6 +120,49 @@ export function computePortfolioAnalytics(
     value,
     pct: totalValue > 0 ? (value / totalValue) * 100 : 0,
   }))
+
+  // Entity breakdown
+  const entityMap = new Map<string, number>()
+  for (const h of withAnalytics) {
+    const key = h.effectiveEntity || 'Unassigned'
+    entityMap.set(key, (entityMap.get(key) ?? 0) + h.marketValueBase)
+  }
+  const entityBreakdown = Array.from(entityMap.entries())
+    .map(([name, value]) => ({
+      name,
+      value,
+      pct: totalValue > 0 ? (value / totalValue) * 100 : 0,
+    }))
+    .sort((a, b) => b.value - a.value)
+
+  // Domicile breakdown
+  const domicileMap = new Map<string, number>()
+  for (const h of withAnalytics) {
+    const key = h.effectiveDomicile || 'Other'
+    domicileMap.set(key, (domicileMap.get(key) ?? 0) + h.marketValueBase)
+  }
+  const domicileBreakdown = Array.from(domicileMap.entries())
+    .map(([name, value]) => ({
+      name,
+      value,
+      pct: totalValue > 0 ? (value / totalValue) * 100 : 0,
+    }))
+    .sort((a, b) => b.value - a.value)
+
+  // Personal 5-level asset risk breakdown
+  const riskMap = new Map<number, number>()
+  for (const h of withAnalytics) {
+    const lvl = h.effectiveRiskLevel ?? 4
+    riskMap.set(lvl, (riskMap.get(lvl) ?? 0) + h.marketValueBase)
+  }
+  const riskLevelBreakdown = Array.from(riskMap.entries())
+    .map(([level, value]) => ({
+      level,
+      name: getRiskLevelLabel(level),
+      value,
+      pct: totalValue > 0 ? (value / totalValue) * 100 : 0,
+    }))
+    .sort((a, b) => a.level - b.level)
 
   // Top holdings by value
   const topHoldings = [...withAnalytics]
@@ -277,6 +330,9 @@ export function computePortfolioAnalytics(
     holdings: withAnalytics,
     allocationByType,
     currencyExposure,
+    entityBreakdown,
+    domicileBreakdown,
+    riskLevelBreakdown,
     topHoldings,
     concentrationRisk,
     monthlyDividends,
@@ -337,9 +393,12 @@ function formatAssetType(type: string): string {
     STOCK: 'Stocks',
     ETF: 'ETFs',
     CASH: 'Cash',
+    FIXED_INCOME: 'Fixed Income',
+    WEALTH_INSURANCE: 'Wealth Insurance',
     CRYPTO: 'Crypto',
     STRUCTURED: 'Structured',
     TIME_DEPOSIT: 'Time Deposits',
+    DERIVATIVE: 'Derivatives',
   }
   return map[type] ?? type
 }

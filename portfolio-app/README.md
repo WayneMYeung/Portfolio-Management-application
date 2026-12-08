@@ -11,6 +11,7 @@
 - **Asset Types & Income Metadata** — Stocks, ETFs, Cash, Crypto, Structured Products, Time Deposits (with optional APR & maturity dates)
 - **Transaction-Led Accounting & Tax Reports** — Weighted-average cost basis, `BUY`/`SELL`/`DIVIDEND` ledger, realized P&L, and tax-year CSV exports
 - **Live Market Data & Benchmarks** — Yahoo Finance integration (free, no API key) + `1M`–`ALL` performance charts with `SPY`/`QQQ`/`VT`/`2800.HK` overlays
+- **Macro Radar (`/macro`)** — 4-pillar macro dashboard (VIX/MOVE/Financial Stress, FRED 10Y/2Y Yield Curve & HY Credit Spreads, 12-Sector Sentiment Heatmap, and Asia/DXY Pulse) with built-in learning guides and portfolio fit commentary
 - **Strategy Lab** — Built-in presets + custom Strategy Builder, explicit holding-bucket overrides, drift charts, and one-click rebalance trade logging
 - **CSV Import & Export** — Import holdings snapshots or full transaction ledgers with preview; export holdings, ledgers, and tax reports
 - **Alerts & Webhooks** — Custom per-portfolio thresholds, holding buy/sell price targets, TopBar alert bell, and optional cron webhook delivery
@@ -48,6 +49,7 @@ portfolio-manager/
 │   │       ├── portfolios/    # Portfolio management
 │   │       ├── holdings/      # Holdings management
 │   │       ├── analytics/     # Deep analytics
+│   │       ├── macro/         # Macro Radar (VIX, US Bonds, Sectors, Asia/USD)
 │   │       └── settings/      # App settings
 │   ├── components/
 │   │   ├── charts/            # Recharts components

@@ -11,6 +11,7 @@ import {
   type CsvTransactionImportResult,
 } from '@/lib/csv'
 import type { Portfolio } from '@/types'
+import ModalPortal from './ModalPortal'
 
 interface Props {
   portfolios: Portfolio[]
@@ -119,7 +120,8 @@ export default function CsvImportModal({
   }
 
   return (
-    <div className="modal-overlay">
+    <ModalPortal>
+      <div className="modal-overlay">
       <div className="modal-container max-w-3xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -316,6 +318,7 @@ export default function CsvImportModal({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   )
 }

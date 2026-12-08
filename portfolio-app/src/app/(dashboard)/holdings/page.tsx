@@ -1,8 +1,9 @@
 'use client'
 // src/app/(dashboard)/holdings/page.tsx
-import { Suspense, useCallback, useEffect, useState } from 'react'
-import { Plus, Search, Edit2, Trash2, RefreshCw, Upload, Download, List } from 'lucide-react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Plus, Search, Edit2, Trash2, RefreshCw, Upload, Download, List, Layers } from 'lucide-react'
 import { formatCurrency, formatPct, getGainLossColor, getAssetTypeLabel, ASSET_TYPES } from '@/lib/utils'
+import { inferRiskLevel, RISK_LEVELS } from '@/lib/classification'
 import type { Holding, Portfolio } from '@/types'
 import HoldingModal from '@/components/HoldingModal'
 import TransactionModal from '@/components/TransactionModal'
@@ -18,6 +19,8 @@ function HoldingsContent() {
   const [loading, setLoading] = useState(true)
   const [filterPortfolio, setFilterPortfolio] = useState(defaultPortfolioId ?? '')
   const [filterType, setFilterType] = useState('')
+  const [filterEntity, setFilterEntity] = useState('')
+  const [groupByEntity, setGroupByEntity] = useState(false)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -26,7 +29,9 @@ function HoldingsContent() {
   const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
-    fetch('/api/portfolios').then(r => r.json()).then(({ data }) => setPortfolios(data ?? []))
+    fetch('/api/portfolios')
+      .then(r => r.json())
+      .then(({ data }) => setPortfolios(data ?? []))
   }, [])
 
   const loadHoldings = useCallback(() => {
@@ -38,7 +43,9 @@ function HoldingsContent() {
       .finally(() => setLoading(false))
   }, [filterPortfolio])
 
-  useEffect(() => { loadHoldings() }, [loadHoldings])
+  useEffect(() => {
+    loadHoldings()
+  }, [loadHoldings])
 
   const handleDelete = async (id: string) => {
     if (!confirm('Remove this holding?')) return
@@ -57,21 +64,138 @@ function HoldingsContent() {
     setRefreshing(false)
   }
 
+  const getPortfolioName = (id: string) => portfolios.find(p => p.id === id)?.name ?? '-'
+  const getEffectiveEntity = useCallback(
+    (h: Holding) => h.entity?.trim() || 'Unassigned',
+    []
+  )
+
+  const entities = useMemo(() => {
+    const set = new Set<string>()
+    for (const h of holdings) {
+      set.add(getEffectiveEntity(h))
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [holdings, getEffectiveEntity])
+
   const filtered = holdings.filter(h => {
-    const matchSearch = !search || h.assetName.toLowerCase().includes(search.toLowerCase()) ||
+    const matchSearch =
+      !search ||
+      h.assetName.toLowerCase().includes(search.toLowerCase()) ||
       h.ticker?.toLowerCase().includes(search.toLowerCase())
     const matchType = !filterType || h.assetType === filterType
-    return matchSearch && matchType
+    const matchEntity = !filterEntity || getEffectiveEntity(h) === filterEntity
+    return matchSearch && matchType && matchEntity
   })
 
-  const getPortfolioName = (id: string) => portfolios.find(p => p.id === id)?.name ?? '-'
+  const groupedHoldings = useMemo(() => {
+    if (!groupByEntity) return [['All Holdings', filtered] as const]
+    const map = new Map<string, Holding[]>()
+    for (const h of filtered) {
+      const key = getEffectiveEntity(h)
+      map.set(key, [...(map.get(key) ?? []), h])
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b))
+  }, [filtered, groupByEntity, getEffectiveEntity])
+
+  const renderRows = (rows: Holding[]) =>
+    rows.map(h => {
+      const effectivePrice = h.manualPrice ?? h.currentPrice ?? h.purchasePrice
+      const value = h.quantity * effectivePrice
+      const costBasis = h.quantity * h.purchasePrice
+      const gainLoss = value - costBasis
+      const gainLossPct = costBasis > 0 ? (gainLoss / costBasis) * 100 : 0
+      const entity = getEffectiveEntity(h)
+      const riskLevel = h.riskLevel ?? inferRiskLevel(h.assetType, h.ticker, h.assetName)
+      const riskInfo = RISK_LEVELS.find(r => r.level === riskLevel)
+      const isCashLike =
+        (h.assetType === 'CASH' || h.assetType === 'TIME_DEPOSIT') && h.purchasePrice === 1
+
+      return (
+        <tr key={h.id}>
+          <td className="text-left">
+            <div>
+              <p className="font-semibold text-slate-900 dark:text-white text-sm">{h.assetName}</p>
+              <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                {h.ticker && (
+                  <span className="font-mono text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-1 rounded">
+                    {h.ticker}
+                  </span>
+                )}
+                <span className={`badge badge-${h.assetType.toLowerCase()}`}>
+                  {getAssetTypeLabel(h.assetType)}
+                </span>
+                {entity !== 'Unassigned' && (
+                  <span className="badge bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 text-[10px]">
+                    {entity}
+                  </span>
+                )}
+                {riskInfo && (
+                  <span className="badge bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 text-[10px]">
+                    {riskInfo.short}
+                  </span>
+                )}
+              </div>
+            </div>
+          </td>
+          <td className="text-left text-sm text-slate-500 dark:text-slate-400 font-medium">
+            {getPortfolioName(h.portfolioId)}
+          </td>
+          <td className="text-right text-sm font-mono tabular-nums">
+            {isCashLike ? '—' : h.quantity.toLocaleString()}
+          </td>
+          <td className="text-right text-sm font-mono tabular-nums">
+            {isCashLike ? '—' : formatCurrency(h.purchasePrice, h.currency)}
+          </td>
+          <td className="text-right text-sm font-mono tabular-nums">
+            {isCashLike ? '—' : formatCurrency(effectivePrice, h.currency)}
+            {h.manualPrice && !isCashLike && (
+              <span className="text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 px-1 rounded ml-1">
+                M
+              </span>
+            )}
+          </td>
+          <td className="text-right text-sm font-bold tabular-nums">
+            {formatCurrency(value, h.currency)}
+          </td>
+          <td className="text-right">
+            <span className={`text-sm font-bold tabular-nums ${getGainLossColor(gainLoss)}`}>
+              {isCashLike ? '0.00%' : formatPct(gainLossPct)}
+            </span>
+          </td>
+          <td className="text-right">
+            <div className="flex items-center justify-end gap-1">
+              <button
+                onClick={() => setTransactionHolding(h)}
+                className="btn-ghost p-1.5 text-blue-600 dark:text-blue-400"
+                title="Transactions"
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => {
+                  setEditingHolding(h)
+                  setModalOpen(true)
+                }}
+                className="btn-ghost p-1.5"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => handleDelete(h.id)} className="btn-ghost p-1.5 text-red-500">
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </td>
+        </tr>
+      )
+    })
 
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Holdings</h1>
-          <p className="text-sm text-slate-500">{filtered.length} positions</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{filtered.length} positions</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -96,15 +220,21 @@ function HoldingsContent() {
           <button onClick={refreshPrices} disabled={refreshing} className="btn-secondary">
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} /> Refresh Prices
           </button>
-          <button onClick={() => { setEditingHolding(null); setModalOpen(portfolios.length > 0) }} className="btn-primary">
+          <button
+            onClick={() => {
+              setEditingHolding(null)
+              setModalOpen(portfolios.length > 0)
+            }}
+            className="btn-primary"
+          >
             <Plus className="w-4 h-4" /> Add Holding
           </button>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             className="input pl-9"
@@ -119,103 +249,91 @@ function HoldingsContent() {
           onChange={e => setFilterPortfolio(e.target.value)}
         >
           <option value="">All Portfolios</option>
-          {portfolios.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {portfolios.map(p => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
         </select>
-        <select className="input w-auto" value={filterType} onChange={e => setFilterType(e.target.value)}>
+        <select
+          className="input w-auto"
+          value={filterEntity}
+          onChange={e => setFilterEntity(e.target.value)}
+        >
+          <option value="">All Entities</option>
+          {entities.map(ent => (
+            <option key={ent} value={ent}>
+              {ent}
+            </option>
+          ))}
+        </select>
+        <select
+          className="input w-auto"
+          value={filterType}
+          onChange={e => setFilterType(e.target.value)}
+        >
           <option value="">All Types</option>
-          {ASSET_TYPES.map(t => <option key={t} value={t}>{getAssetTypeLabel(t)}</option>)}
+          {ASSET_TYPES.map(t => (
+            <option key={t} value={t}>
+              {getAssetTypeLabel(t)}
+            </option>
+          ))}
         </select>
+        <button
+          type="button"
+          onClick={() => setGroupByEntity(g => !g)}
+          className={`btn-secondary text-xs ${
+            groupByEntity ? 'ring-2 ring-blue-500 text-blue-600 dark:text-blue-400' : ''
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" /> Group by Entity
+        </button>
       </div>
 
-      {/* Table */}
-      <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th className="text-left">Asset</th>
-                <th className="text-left">Portfolio</th>
-                <th className="text-right">Qty</th>
-                <th className="text-right">Avg Cost</th>
-                <th className="text-right">Current</th>
-                <th className="text-right">Value</th>
-                <th className="text-right">Gain/Loss</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                [...Array(5)].map((_, i) => (
-                  <tr key={i}>
-                    <td className="text-left"><div className="h-4 w-32 bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-left"><div className="h-4 w-24 bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-right"><div className="h-4 w-12 ml-auto bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-right"><div className="h-4 w-20 ml-auto bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-right"><div className="h-4 w-20 ml-auto bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-right"><div className="h-4 w-24 ml-auto bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-right"><div className="h-4 w-16 ml-auto bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                    <td className="text-right"><div className="h-4 w-12 ml-auto bg-slate-200 dark:bg-slate-700 rounded animate-pulse" /></td>
-                  </tr>
-                ))
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
-                    No holdings found
-                  </td>
-                </tr>
-              ) : filtered.map(h => {
-                const effectivePrice = h.manualPrice ?? h.currentPrice ?? h.purchasePrice
-                const value = h.quantity * effectivePrice
-                const costBasis = h.quantity * h.purchasePrice
-                const gainLoss = value - costBasis
-                const gainLossPct = costBasis > 0 ? (gainLoss / costBasis) * 100 : 0
-
-                return (
-                  <tr key={h.id}>
-                    <td className="text-left">
-                      <div className="flex items-center gap-2">
-                        <div>
-                          <p className="font-semibold text-slate-900 dark:text-white text-sm">{h.assetName}</p>
-                          <div className="flex items-center gap-1 mt-0.5">
-                            {h.ticker && <span className="font-mono text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-1 rounded">{h.ticker}</span>}
-                            <span className={`badge badge-${h.assetType.toLowerCase()}`}>{getAssetTypeLabel(h.assetType)}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="text-left text-sm text-slate-500 dark:text-slate-400 font-medium">{getPortfolioName(h.portfolioId)}</td>
-                    <td className="text-right text-sm font-mono tabular-nums">{h.quantity.toLocaleString()}</td>
-                    <td className="text-right text-sm font-mono tabular-nums">{formatCurrency(h.purchasePrice, h.currency)}</td>
-                    <td className="text-right text-sm font-mono tabular-nums">
-                      {formatCurrency(effectivePrice, h.currency)}
-                      {h.manualPrice && <span className="text-[10px] bg-amber-100 text-amber-700 px-1 rounded ml-1">M</span>}
-                    </td>
-                    <td className="text-right text-sm font-bold tabular-nums">{formatCurrency(value, h.currency)}</td>
-                    <td className="text-right">
-                      <span className={`text-sm font-bold tabular-nums ${getGainLossColor(gainLoss)}`}>
-                        {formatPct(gainLossPct)}
-                      </span>
-                    </td>
-                    <td className="text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => setTransactionHolding(h)} className="btn-ghost p-1.5 text-blue-600" title="Transactions">
-                          <List className="w-3.5 h-3.5" />
-                        </button>
-                        <button onClick={() => { setEditingHolding(h); setModalOpen(true) }} className="btn-ghost p-1.5">
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button onClick={() => handleDelete(h.id)} className="btn-ghost p-1.5 text-red-500">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+      {/* Table(s) */}
+      {loading ? (
+        <div className="card p-6 space-y-3 animate-pulse">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="h-6 bg-slate-200 dark:bg-slate-800 rounded" />
+          ))}
         </div>
-      </div>
+      ) : filtered.length === 0 ? (
+        <div className="card p-12 text-center text-slate-400">No holdings found</div>
+      ) : (
+        <div className="space-y-6">
+          {groupedHoldings.map(([groupName, groupRows]) => (
+            <div key={groupName} className="card overflow-hidden">
+              {groupByEntity && (
+                <div className="px-5 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <span className="text-sm font-bold text-slate-900 dark:text-white">
+                    {groupName}
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {groupRows.length} position(s)
+                  </span>
+                </div>
+              )}
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th className="text-left">Asset</th>
+                      <th className="text-left">Portfolio</th>
+                      <th className="text-right">Qty</th>
+                      <th className="text-right">Avg Cost</th>
+                      <th className="text-right">Current</th>
+                      <th className="text-right">Value</th>
+                      <th className="text-right">Gain/Loss</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>{renderRows(groupRows)}</tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {modalOpen && (
         <HoldingModal
@@ -226,7 +344,7 @@ function HoldingsContent() {
           onSaved={loadHoldings}
         />
       )}
-      
+
       {transactionHolding && (
         <TransactionModal
           holding={transactionHolding}

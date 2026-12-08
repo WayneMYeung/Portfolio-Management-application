@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react'
 import { X, Check } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import type { HoldingWithAnalytics, TradeOrder } from '@/types'
+import ModalPortal from '../ModalPortal'
 
 interface Props {
   order: TradeOrder
@@ -93,7 +94,8 @@ export default function RebalanceTradeModal({
   const isBuy = order.action === 'BUY'
 
   return (
-    <div className="modal-overlay">
+    <ModalPortal>
+      <div className="modal-overlay">
       <div className="modal-container max-w-lg">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
@@ -141,6 +143,7 @@ export default function RebalanceTradeModal({
                 type="number"
                 step="any"
                 min="0"
+                onWheel={e => e.currentTarget.blur()}
                 required
                 className="input font-mono"
                 value={quantity || ''}
@@ -153,6 +156,7 @@ export default function RebalanceTradeModal({
                 type="number"
                 step="any"
                 min="0"
+                onWheel={e => e.currentTarget.blur()}
                 required
                 className="input font-mono"
                 value={price || ''}
@@ -168,6 +172,7 @@ export default function RebalanceTradeModal({
                 type="number"
                 step="any"
                 min="0"
+                onWheel={e => e.currentTarget.blur()}
                 className="input font-mono"
                 value={fees || ''}
                 onChange={e => setFees(parseFloat(e.target.value) || 0)}
@@ -218,6 +223,7 @@ export default function RebalanceTradeModal({
           </div>
         </form>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   )
 }

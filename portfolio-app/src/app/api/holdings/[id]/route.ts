@@ -8,7 +8,19 @@ import { z } from 'zod'
 const UpdateHoldingSchema = z.object({
   assetName: z.string().min(1).max(200).optional(),
   ticker: z.string().max(20).nullable().optional(),
-  assetType: z.enum(['STOCK', 'ETF', 'CASH', 'CRYPTO', 'STRUCTURED', 'TIME_DEPOSIT']).optional(),
+  assetType: z
+    .enum([
+      'STOCK',
+      'ETF',
+      'CASH',
+      'FIXED_INCOME',
+      'WEALTH_INSURANCE',
+      'CRYPTO',
+      'STRUCTURED',
+      'TIME_DEPOSIT',
+      'DERIVATIVE',
+    ])
+    .optional(),
   quantity: z.number().positive().optional(),
   purchasePrice: z.number().positive().optional(),
   currency: z.string().length(3).optional(),
@@ -19,6 +31,9 @@ const UpdateHoldingSchema = z.object({
   expectedApr: z.number().min(0).max(1000).nullable().optional(),
   targetBuyPrice: z.number().positive().nullable().optional(),
   targetSellPrice: z.number().positive().nullable().optional(),
+  entity: z.string().max(80).nullable().optional(),
+  domicile: z.string().max(80).nullable().optional(),
+  riskLevel: z.number().int().min(1).max(5).nullable().optional(),
   notes: z.string().max(1000).nullable().optional(),
   strategyBucketId: z.string().max(100).nullable().optional(),
   isActive: z.boolean().optional(),

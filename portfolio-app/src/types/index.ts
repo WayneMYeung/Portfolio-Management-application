@@ -1,15 +1,18 @@
 // src/types/index.ts
 // Shared TypeScript types across the application
 
-export type Currency = 'USD' | 'HKD' | 'TWD' | 'CNY' | 'EUR' | 'GBP' | 'JPY' | 'SGD'
+export type Currency = 'USD' | 'HKD' | 'CAD' | 'TWD' | 'CNY' | 'EUR' | 'GBP' | 'JPY' | 'SGD'
 
 export type AssetType =
   | 'STOCK'
   | 'ETF'
   | 'CASH'
+  | 'FIXED_INCOME'
+  | 'WEALTH_INSURANCE'
   | 'CRYPTO'
   | 'STRUCTURED'
   | 'TIME_DEPOSIT'
+  | 'DERIVATIVE'
 
 export interface AlertThresholds {
   concentrationPct: number
@@ -53,6 +56,9 @@ export interface Holding {
   currentPrice?: number | null
   manualPrice?: number | null
   notes?: string | null
+  entity?: string | null
+  domicile?: string | null
+  riskLevel?: number | null
   strategyBucketId?: string | null
   maturityDate?: string | null
   expectedApr?: number | null
@@ -76,6 +82,9 @@ export interface HoldingWithAnalytics extends Holding {
   allocationPct: number       // marketValueBase / totalPortfolioValue * 100
   dividendsBase?: number      // total dividends received in base currency
   realizedGainLossBase?: number // realized P&L from sells in base currency
+  effectiveEntity?: string
+  effectiveDomicile?: string
+  effectiveRiskLevel?: number
 }
 
 export interface PortfolioAnalytics {
@@ -96,6 +105,9 @@ export interface PortfolioAnalytics {
   holdings: HoldingWithAnalytics[]
   allocationByType: { name: string; value: number; pct: number }[]
   currencyExposure: { currency: string; value: number; pct: number }[]
+  entityBreakdown: { name: string; value: number; pct: number }[]
+  domicileBreakdown: { name: string; value: number; pct: number }[]
+  riskLevelBreakdown: { level: number; name: string; value: number; pct: number }[]
   topHoldings: HoldingWithAnalytics[]
   concentrationRisk: number   // top holding % of portfolio
   monthlyDividends?: { month: string; amount: number }[]
@@ -121,6 +133,7 @@ export interface MarketPrice {
   ticker: string
   price: number
   currency: string
+  name?: string
   change?: number
   changePct?: number
   source: 'yahoo' | 'manual' | 'cache'
@@ -196,4 +209,89 @@ export interface DriftReport {
   items: DriftItem[]
   tradeOrders: TradeOrder[]
   evaluatedAt: string
+}
+
+// Macro Radar Types
+export interface MacroTimePoint {
+  date: string
+  value: number
+}
+
+export interface MacroSeriesMetric {
+  id: string
+  label: string
+  unit: '%' | 'pts' | 'idx'
+  current: number | null
+  prevChange: number | null
+  status: 'calm' | 'normal' | 'caution' | 'stress'
+  statusLabel: string
+  summary: string
+  series: MacroTimePoint[]
+}
+
+export interface SectorSentimentItem {
+  ticker: string
+  name: string
+  group: 'cyclical' | 'defensive'
+  price: number
+  return1M: number
+  return3M: number
+  relStrength1M: number
+  rsi14: number
+  pctVsSma50: number
+  rating: 'Overheated' | 'Leading' | 'Neutral' | 'Cooling' | 'Oversold'
+}
+
+export interface RegionalPulseItem {
+  ticker: string
+  name: string
+  region: string
+  price: number
+  return1M: number
+  return3M: number
+  pctVsSma50: number
+}
+
+export interface MacroSubScore {
+  id: string
+  label: string
+  score: number
+  weight: number
+  reading: string
+  status: 'positive' | 'neutral' | 'caution' | 'negative'
+  note: string
+}
+
+export interface MacroRegime {
+  score: number
+  label: 'Risk-On' | 'Balanced' | 'Cautious' | 'Risk-Off'
+  summary: string
+  subScores: MacroSubScore[]
+  playbook: {
+    area: string
+    stance: 'Overweight' | 'Neutral' | 'Defensive' | 'Watch'
+    guidance: string
+  }[]
+}
+
+export interface MacroSnapshot {
+  range: '3M' | '1Y'
+  fetchedAt: string
+  regime: MacroRegime
+  stress: {
+    vix: MacroSeriesMetric
+    move: MacroSeriesMetric
+    financialStress: MacroSeriesMetric
+  }
+  bonds: {
+    yield10Y: MacroSeriesMetric
+    yield2Y: MacroSeriesMetric
+    yieldCurve: MacroSeriesMetric
+    highYieldSpread: MacroSeriesMetric
+  }
+  sectors: SectorSentimentItem[]
+  offensiveDefensiveRatio: MacroTimePoint[]
+  regional: RegionalPulseItem[]
+  dxy: MacroSeriesMetric
+  warnings: string[]
 }

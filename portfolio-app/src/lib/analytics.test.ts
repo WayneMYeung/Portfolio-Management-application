@@ -121,6 +121,43 @@ describe('computePortfolioAnalytics', () => {
     expect(a.totalDividends).toBeCloseTo(25, 5)
     expect(a.totalReturn).toBeCloseTo(225, 5)
   })
+
+  it('computes entity, domicile, and 5-level risk breakdowns', () => {
+    const hCash = baseHolding({
+      id: 'c1',
+      assetName: 'HSBC HKD Cash',
+      assetType: 'CASH',
+      ticker: null,
+      currency: 'HKD',
+      quantity: 780,
+      purchasePrice: 1,
+      currentPrice: 1,
+      entity: 'HSBC',
+    })
+    const hStock = baseHolding({
+      id: 's1',
+      assetName: 'Royal Bank',
+      assetType: 'STOCK',
+      ticker: 'RY.TO',
+      currency: 'CAD',
+      quantity: 2,
+      purchasePrice: 100,
+      currentPrice: 140,
+      entity: 'RBC',
+    })
+    const a = computePortfolioAnalytics(
+      [hCash, hStock],
+      { USD: 1, HKD: 7.8, CAD: 1.4 },
+      'USD'
+    )
+    // hCash = 100 USD, hStock = 280 / 1.4 = 200 USD
+    expect(a.entityBreakdown.find(e => e.name === 'RBC')?.value).toBeCloseTo(200, 5)
+    expect(a.entityBreakdown.find(e => e.name === 'HSBC')?.value).toBeCloseTo(100, 5)
+    expect(a.domicileBreakdown.find(d => d.name === 'Canada')?.value).toBeCloseTo(200, 5)
+    expect(a.domicileBreakdown.find(d => d.name === 'Hong Kong')?.value).toBeCloseTo(100, 5)
+    expect(a.riskLevelBreakdown.find(r => r.level === 1)?.value).toBeCloseTo(100, 5)
+    expect(a.riskLevelBreakdown.find(r => r.level === 4)?.value).toBeCloseTo(200, 5)
+  })
 })
 
 describe('buildBenchmarkComparison', () => {

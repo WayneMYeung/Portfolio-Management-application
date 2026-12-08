@@ -4,6 +4,7 @@ import { X, Plus, Trash2, Edit2 } from 'lucide-react'
 import { formatCurrency, getGainLossColor } from '@/lib/utils'
 import { getTransactionTotal, type ComputedPosition } from '@/lib/transactions'
 import type { Holding } from '@/types'
+import ModalPortal from './ModalPortal'
 
 interface Transaction {
   id: string
@@ -131,7 +132,8 @@ export default function TransactionModal({
   const isDividend = formData.type === 'DIVIDEND'
 
   return (
-    <div className="modal-overlay">
+    <ModalPortal>
+      <div className="modal-overlay">
       <div className="modal-container max-w-2xl">
         <div className="flex items-center justify-between mb-4">
           <div>
@@ -223,6 +225,7 @@ export default function TransactionModal({
                   type="number"
                   step="any"
                   min="0"
+                  onWheel={e => e.currentTarget.blur()}
                   className="input"
                   required={!isDividend}
                   value={formData.quantity || ''}
@@ -244,6 +247,7 @@ export default function TransactionModal({
                   type="number"
                   step="any"
                   min="0"
+                  onWheel={e => e.currentTarget.blur()}
                   className="input"
                   required
                   value={formData.price || ''}
@@ -258,6 +262,7 @@ export default function TransactionModal({
                   type="number"
                   step="any"
                   min="0"
+                  onWheel={e => e.currentTarget.blur()}
                   className="input"
                   value={formData.fees || ''}
                   onChange={e =>
@@ -385,6 +390,7 @@ export default function TransactionModal({
           </table>
         </div>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   )
 }

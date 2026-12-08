@@ -5,9 +5,12 @@ const AssetTypeEnum = z.enum([
   'STOCK',
   'ETF',
   'CASH',
+  'FIXED_INCOME',
+  'WEALTH_INSURANCE',
   'CRYPTO',
   'STRUCTURED',
   'TIME_DEPOSIT',
+  'DERIVATIVE',
 ])
 
 export const StrategyLeafSchema: z.ZodType<StrategyLeaf> = z.object({

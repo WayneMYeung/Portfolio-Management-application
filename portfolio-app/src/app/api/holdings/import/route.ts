@@ -7,7 +7,17 @@ import prisma from '@/lib/prisma'
 const ImportRowSchema = z.object({
   assetName: z.string().min(1).max(200),
   ticker: z.string().max(20).nullable().optional(),
-  assetType: z.enum(['STOCK', 'ETF', 'CASH', 'CRYPTO', 'STRUCTURED', 'TIME_DEPOSIT']),
+  assetType: z.enum([
+    'STOCK',
+    'ETF',
+    'CASH',
+    'FIXED_INCOME',
+    'WEALTH_INSURANCE',
+    'CRYPTO',
+    'STRUCTURED',
+    'TIME_DEPOSIT',
+    'DERIVATIVE',
+  ]),
   quantity: z.number().positive(),
   purchasePrice: z.number().positive(),
   currency: z.string().length(3),
